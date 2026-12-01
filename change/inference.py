@@ -1,0 +1,76 @@
+"""Generate and score poems from local images using the base model or a LoRA checkpoint."""
+
+import argparse
+from dataclasses import asdict, dataclass
+import json
+import os
+from pathlib import Path
+
+from .data import LEXICON, messages
+from .rules import Poem, Prosody, Score, parse
+
+
+@dataclass(frozen=True)
+class Candidate:
+    text: str
+    poem: Poem
+    score: Score
+
+
+class Generator:
+    def __init__(self, model, adapter=None, *, batch_size=4, image_tiles=4, attention="eager"):
+        import torch
+        from swift.llm import InferRequest, PtEngine, RequestConfig
+
+        if not torch.cuda.is_available():
+            raise RuntimeError("CHANG-E inference requires a CUDA GPU")
+        os.environ["MAX_NUM"] = str(image_tiles)
+        adapters = [str(Path(adapter).resolve(strict=True))] if adapter else []
+        self.engine = PtEngine(str(model), adapters=adapters, model_type="internvl2",
+                               torch_dtype=torch.bfloat16, attn_impl=attention, max_batch_size=batch_size)
+        self.request = InferRequest
+        self.config = RequestConfig
+        self.prosody = Prosody(LEXICON)
+
+    def generate(self, images, *, temperature=0.85, max_tokens=128):
+        requests = [self.request(messages=messages(), images=[str(Path(path).resolve(strict=True))]) for path in images]
+        responses = self.engine.infer(
+            requests, self.config(temperature=temperature, top_p=0.9, max_tokens=max_tokens), use_tqdm=False,
+        )
+        candidates = []
+        for response in responses:
+            text = response.choices[0].message.content or ""
+            poem = parse(text)
+            candidates.append(Candidate(text, poem, self.prosody.score(poem)))
+        return candidates
+
+
+def best(candidates):
+    return max(candidates, key=lambda candidate: candidate.score.total)
+
+
+def add_model_arguments(parser):
+    parser.add_argument("--model", default="models/base")
+    parser.add_argument("--adapter", type=Path)
+    parser.add_argument("--image-tiles", type=int, default=4)
+    parser.add_argument("--attention", default="eager")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    add_model_arguments(parser)
+    parser.add_argument("image", type=Path)
+    parser.add_argument("--candidates", type=int, choices=(1, 2, 3, 4), default=1)
+    parser.add_argument("--temperature", type=float, default=0.85)
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args()
+    generator = Generator(args.model, args.adapter, image_tiles=args.image_tiles, attention=args.attention)
+    result = best(generator.generate([args.image] * args.candidates, temperature=args.temperature))
+    if args.json:
+        print(json.dumps(asdict(result), ensure_ascii=False, indent=2))
+    else:
+        print(result.poem.render() if result.poem.complete else result.text)
+
+
+if __name__ == "__main__":
+    main()
