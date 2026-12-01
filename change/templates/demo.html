@@ -21,7 +21,9 @@
         <h2 id="image-heading">探月图像</h2>
         <form id="image-form" action="{{ url_for('stream_poem') }}" method="post" enctype="multipart/form-data">
           <div class="preview">
-            <img id="preview-image" alt="所选探月图片" {% if examples %}src="{{ url_for('example_file', index=0) }}"{% else %}hidden{% endif %}>
+            <img id="preview-image" alt="所选探月图片"
+                 {% if examples %}src="{{ url_for('example_file', index=0) }}"{% else %}hidden{% endif %}
+                 {% if 0 in cropped_examples %}data-crop-bottom{% endif %}>
             <p id="preview-empty" {% if examples %}hidden{% endif %}>请选择图片</p>
           </div>
           <input type="file" id="image-file" name="image" accept="image/jpeg,image/png,image/webp" hidden>
@@ -38,6 +40,7 @@
               {% for index in examples %}
               <button type="button" class="example" data-example="{{ index }}"
                       data-source="{{ url_for('example_file', index=index) }}"
+                      {% if index in cropped_examples %}data-crop-bottom{% endif %}
                       aria-label="选择示例图片 {{ loop.index }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">
                 <img src="{{ url_for('example_file', index=index) }}" alt="" loading="lazy">
               </button>

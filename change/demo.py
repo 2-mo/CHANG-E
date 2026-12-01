@@ -65,11 +65,13 @@ def create_app(generator, examples, candidates):
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024
     examples = tuple(Path(path).resolve(strict=True) for path in examples)
+    cropped_examples = {index for index, path in enumerate(examples)
+                        if path.name == "bf9542f1b616b4bf6554f489.jpg"}
     inference_lock = Lock()
 
     @app.get("/")
     def index():
-        return render_template("demo.html", examples=range(len(examples)))
+        return render_template("demo.html", examples=range(len(examples)), cropped_examples=cropped_examples)
 
     @app.get("/examples/<int:index>")
     def example_file(index):

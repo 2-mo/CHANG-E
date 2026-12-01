@@ -17,9 +17,10 @@ function showStatus(message, isError = false) {
   statusMessage.classList.toggle("error", isError);
 }
 
-function setPreview(source) {
+function setPreview(source, cropBottom = false) {
   if (objectURL) URL.revokeObjectURL(objectURL);
   objectURL = source.startsWith("blob:") ? source : undefined;
+  previewImage.toggleAttribute("data-crop-bottom", cropBottom);
   previewImage.src = source;
   previewImage.hidden = false;
   byId("preview-empty").hidden = true;
@@ -169,7 +170,7 @@ for (const example of examples) {
     fileInput.value = "";
     exampleIndex.value = example.dataset.example;
     for (const item of examples) item.setAttribute("aria-pressed", String(item === example));
-    setPreview(example.dataset.source);
+    setPreview(example.dataset.source, example.hasAttribute("data-crop-bottom"));
     resetResult();
     showStatus("");
     setBusy(false);

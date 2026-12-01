@@ -31,8 +31,16 @@ main { min-height: 0; padding-block: 20px 24px; }
 .image-panel { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; padding: 17px; }
 #image-heading { color: var(--muted); font-size: .875rem; font-weight: 600; letter-spacing: .05em; }
 #image-form { min-height: 0; display: flex; flex-direction: column; gap: 10px; }
-.preview { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; border-radius: 8px; background: #0c1219; color: var(--muted); }
+.preview { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; border-radius: 8px; background: #0c1219; color: var(--muted); container-type: size; }
 .preview img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.preview img[data-crop-bottom] {
+  /* Show the first 1548 rows of the 800 × 1600 example. */
+  width: min(100cqw, calc(100cqh * 800 / 1548));
+  height: auto;
+  aspect-ratio: 800 / 1548;
+  object-fit: cover;
+  object-position: top;
+}
 .actions { display: flex; gap: 8px; }
 .button { min-height: 43px; padding: 6px 14px; border: 1px solid transparent; border-radius: 7px; cursor: pointer; font-weight: 650; }
 .button:disabled { opacity: .6; cursor: default; }
