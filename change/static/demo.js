@@ -56,9 +56,11 @@ function showPoem(title, poem) {
   byId("poem-body").textContent = poem;
 }
 
-function showNote(note) {
-  byId("notes-panel").hidden = !note;
-  byId("notes-result").textContent = note;
+function showNote(note, finished = false) {
+  const missing = finished && !note;
+  byId("notes-panel").hidden = !(note || finished);
+  byId("notes-result").classList.toggle("empty", missing);
+  byId("notes-result").textContent = missing ? "本次未生成备注" : note;
 }
 
 function startPoem() {
@@ -92,7 +94,7 @@ function showResult(result) {
   showThought(result.thought);
   byId("process-empty").textContent = "本次没有返回构思";
   showPoem(result.title, result.poem);
-  showNote(result.note);
+  showNote(result.note, true);
   byId("review").hidden = !result.endings.length;
   byId("score").textContent = result.drafts[0].score.toFixed(2);
   byId("endings").textContent = result.endings.join("、");
