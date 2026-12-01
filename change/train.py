@@ -25,7 +25,7 @@ def command(args, run, train, val):
         "--target_modules", "all-linear", "--freeze_vit", "true", "--freeze_aligner", "true",
         "--torch_dtype", "bfloat16", "--attn_impl", args.attention,
         "--dataset", str(train), "--output_dir", str(run), "--add_version", "false",
-        "--max_length", "1792", "--dataset_num_proc", "2", "--dataloader_num_workers", "2",
+        "--max_length", str(args.max_length), "--dataset_num_proc", "2", "--dataloader_num_workers", "2",
         "--per_device_train_batch_size", str(args.batch_size),
         "--per_device_eval_batch_size", "2", "--gradient_accumulation_steps", str(args.accumulation),
         "--learning_rate", str(args.learning_rate), "--save_steps", str(args.save_steps),
@@ -87,6 +87,7 @@ def main():
     parser.add_argument("--temperature", type=float, default=0.85)
     parser.add_argument("--beta", type=float, default=0.04)
     parser.add_argument("--image-tiles", type=int, default=4)
+    parser.add_argument("--max-length", type=int, default=1792)
     parser.add_argument("--attention", default="eager")
     parser.add_argument("--vllm", action="store_true")
     args = parser.parse_args()

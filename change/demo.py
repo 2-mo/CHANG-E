@@ -1,20 +1,27 @@
 """Launch the local CHANG-E image-to-poem Flask demo."""
 
 import argparse
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
 
-from flask import Flask, abort, jsonify, render_template, request, send_file
+from flask import Flask, Response, abort, jsonify, render_template, request, send_file
 from PIL import Image, UnidentifiedImageError
+from werkzeug.exceptions import BadRequest, UnsupportedMediaType
 
-from .inference import Generator, add_model_arguments, best
+from .inference import Generator, StructuredCandidate, add_model_arguments, best
 from .rules import RHYMING
+from .structured import CompositionStream
 
 
 def compose(generator, image, candidates):
     drafts = generator.generate_structured([image] * candidates)
     result = best([draft for draft in drafts if draft.composition.complete] or drafts)
+    return result_payload(result, drafts)
+
+
+def result_payload(result, drafts):
     composition, score = result.composition, result.score
     poem = composition.poem
     selected = drafts.index(result) + 1
@@ -27,6 +34,31 @@ def compose(generator, image, candidates):
         "selected": selected, "drafts": draft_scores,
         "status": "" if composition.complete else "本次输出不完整，可以重新生成。",
     }
+
+
+def request_image(examples):
+    upload = request.files.get("image")
+    if upload and upload.filename:
+        temporary = TemporaryDirectory(prefix="change-image-")
+        try:
+            image = Path(temporary.name) / "upload"
+            upload.save(image)
+            try:
+                with Image.open(image) as source:
+                    if source.format not in {"JPEG", "PNG", "WEBP"}:
+                        raise UnsupportedMediaType("请选择 JPG、PNG 或 WebP 图片。")
+                    image_format = source.format.lower()
+                    source.verify()
+            except (UnidentifiedImageError, Image.DecompressionBombError, OSError, SyntaxError, ValueError) as error:
+                raise BadRequest("这张图片无法读取，请换一张再试。") from error
+            return image.rename(image.with_suffix(f".{image_format}")), temporary
+        except Exception:
+            temporary.cleanup()
+            raise
+    index = request.form.get("example", type=int)
+    if index is not None and 0 <= index < len(examples):
+        return examples[index], None
+    raise BadRequest("请先上传或选择一张图片。")
 
 
 def create_app(generator, examples, candidates):
@@ -45,31 +77,51 @@ def create_app(generator, examples, candidates):
             abort(404)
         return send_file(examples[index])
 
-    def generate(path):
-        with inference_lock:
-            return jsonify(compose(generator, path, candidates))
-
     @app.post("/api/poem")
     def generate_poem():
-        upload = request.files.get("image")
-        if upload and upload.filename:
-            with TemporaryDirectory(prefix="change-image-") as folder:
-                image = Path(folder) / "upload"
-                upload.save(image)
-                try:
-                    with Image.open(image) as source:
-                        if source.format not in {"JPEG", "PNG", "WEBP"}:
-                            return jsonify(error="请选择 JPG、PNG 或 WebP 图片。"), 415
-                        image_format = source.format.lower()
-                        source.verify()
-                except (UnidentifiedImageError, Image.DecompressionBombError, OSError, SyntaxError, ValueError):
-                    return jsonify(error="这张图片无法读取，请换一张再试。"), 400
-                return generate(image.rename(image.with_suffix(f".{image_format}")))
+        image, temporary = request_image(examples)
+        try:
+            with inference_lock:
+                return jsonify(compose(generator, image, candidates))
+        finally:
+            if temporary:
+                temporary.cleanup()
 
-        index = request.form.get("example", type=int)
-        if index is not None and 0 <= index < len(examples):
-            return generate(examples[index])
-        return jsonify(error="请先上传或选择一张图片。"), 400
+    @app.post("/api/poem/stream")
+    def stream_poem():
+        image, temporary = request_image(examples)
+
+        def reply():
+            parser = CompositionStream()
+            try:
+                with inference_lock:
+                    chunks = generator.stream_structured(image)
+                    try:
+                        for chunk in chunks:
+                            for event in parser.feed(chunk):
+                                yield json.dumps(event, ensure_ascii=False) + "\n"
+                    finally:
+                        # ms-swift runs generation on a background thread. Drain it before releasing the GPU lock.
+                        for _ in chunks:
+                            pass
+                    composition = parser.finish()
+                    draft = StructuredCandidate(composition, generator.prosody.score(composition.poem))
+                    result = result_payload(draft, [draft])
+                yield json.dumps({"type": "result", "result": result}, ensure_ascii=False) + "\n"
+            except Exception:
+                app.logger.exception("Poem stream failed")
+                yield '{"type":"error","error":"赋诗中断，可以重新生成。"}\n'
+
+        response = Response(reply(), mimetype="application/x-ndjson",
+                            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+        if temporary:
+            response.call_on_close(temporary.cleanup)
+        return response
+
+    @app.errorhandler(BadRequest)
+    @app.errorhandler(UnsupportedMediaType)
+    def invalid_image(error):
+        return jsonify(error=error.description), error.code
 
     @app.errorhandler(413)
     def request_too_large(_error):

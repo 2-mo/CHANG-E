@@ -55,22 +55,23 @@ CUDA_VISIBLE_DEVICES=0 python -m change.evaluate \
 
 ## 本地 Demo
 
-页面使用一个写诗模型在同一次回答中生成构思、标题、正文和备注。先从同一份已分组的数据导出完整回答，再用合并后的 SFT 模型补训一个 LoRA。
+页面使用一个写诗模型在同一次回答中依次生成构思、标题、正文和备注。先从同一份已分组的数据导出 QwQ 的原始构思和备注，再用合并后的 SFT 模型补训一个 LoRA。
 
 ```bash
 python -m change.structured --archive ../MoonSeeker/jsons/new_result.json
 
 CUDA_VISIBLE_DEVICES=0 python -m change.train sft \
-  --model models/sft-v1 --dataset data/moonseeker-structured-v1 \
-  --run runs/sft-structured-v1 --steps 90 --batch-size 2 --accumulation 2 --save-steps 45
+  --model models/sft-v1 --dataset data/moonseeker-structured-v2 \
+  --run runs/sft-reasoning-v1 --steps 120 --batch-size 1 --accumulation 4 --save-steps 60 \
+  --image-tiles 2 --max-length 3072
 ```
 
 ```bash
 CUDA_VISIBLE_DEVICES=0 python -m change.demo \
-  --model models/sft-v1 --adapter runs/sft-structured-v1/checkpoint-90 \
-  --candidates 4 --port 7860
+  --model models/sft-v1 --adapter runs/sft-reasoning-v1/checkpoint-120 \
+  --image-tiles 2 --port 7860
 ```
 
-打开 `http://127.0.0.1:7860`，上传图片并点击「赋诗」。通过 `--example` 可加入本地示例图。页面打开时会为第一张示例图赋诗。思维链和备注分别读取本次所选回答中 `<think>`、`<note>` 标记之间的文本。选稿分数和韵脚显示在「选稿与格律」。诗作单独输出的 SFT 与 GRPO 对照见 [评测报告](EXPERIMENT.md)。
+打开 `http://127.0.0.1:7860`，上传图片并点击「赋诗」。通过 `--example` 可加入本地示例图。页面打开时会为第一张示例图赋诗。`POST /api/poem/stream` 用 NDJSON 逐段传输一次真实生成，构思先出现，随后显示标题、诗作和备注，最后显示格律检查。`POST /api/poem` 仍支持用 `--candidates 4` 配置批量择优。诗作单独输出的 SFT 与 GRPO 对照见 [评测报告](EXPERIMENT.md)。
 
 Git 跟踪代码、版本化韵表与说明。完整图片、原始诗稿、模型权重和运行结果保存在本地 `data/`、`models/`、`runs/`。

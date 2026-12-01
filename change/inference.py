@@ -53,10 +53,19 @@ class Generator:
             candidates.append(Candidate(text, poem, self.prosody.score(poem)))
         return candidates
 
-    def generate_structured(self, images, *, temperature=0.75, max_tokens=448):
+    def generate_structured(self, images, *, temperature=0.75, max_tokens=2304):
         replies = self._generate_text(images, structured_messages, temperature, max_tokens)
         compositions = [decode(reply) for reply in replies]
         return [StructuredCandidate(item, self.prosody.score(item.poem)) for item in compositions]
+
+    def stream_structured(self, image):
+        request = self.request(messages=structured_messages(), images=[str(Path(image).resolve(strict=True))])
+        config = self.config(stream=True, temperature=0.75, top_p=0.9, max_tokens=2304)
+        stream = self.engine.infer([request], config, use_tqdm=False)[0]
+        for response in stream:
+            text = response.choices[0].delta.content
+            if text:
+                yield text
 
 
 def best(candidates):

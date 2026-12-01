@@ -3,7 +3,7 @@ from pathlib import Path
 
 from change.data import LEXICON, Picture, group_images, make_splits
 from change.rules import Poem, Prosody, parse
-from change.structured import archived_composition, decode
+from change.structured import CompositionStream, archived_composition, decode
 
 
 POEM = """《渡荆门送别》
@@ -42,7 +42,8 @@ class RulesTest(unittest.TestCase):
         self.assertLess(duplicate.total, baseline.total)
 
     def test_structured_response_keeps_the_models_text_separate(self):
-        thought, note = "图中有月影，先写江面。", "飞天镜指江上月影。"
+        thought = "图中有月影，先写江面。\n\n颈联借月影写景，尾联用故乡水写乡情。"
+        note = "飞天镜指江上月影。"
         answer = archived_composition([thought, f"{POEM}\n\n注：{note}"])
         result = decode(answer + "<|im_end|>")
         self.assertTrue(result.complete)
@@ -50,6 +51,18 @@ class RulesTest(unittest.TestCase):
         partial = decode(POEM)
         self.assertFalse(partial.complete)
         self.assertEqual(partial.note, "")
+
+    def test_stream_hides_split_markers_and_keeps_partial_model_output(self):
+        reply = f"<think>先写江面。</think>\n{POEM}\n<note>飞天镜指月影。</note><|im_end|>"
+        stream = CompositionStream()
+        events = [event for char in reply for event in stream.feed(char)]
+        self.assertEqual(list(dict.fromkeys(event["section"] for event in events)), ["thought", "verse", "note"])
+        self.assertEqual("".join(event["text"] for event in events if event["section"] == "thought"), "先写江面。")
+        self.assertEqual("".join(event["text"] for event in events if event["section"] == "note"), "飞天镜指月影。")
+        self.assertTrue(stream.finish().complete)
+        partial = decode(reply.split("</note>")[0])
+        self.assertFalse(partial.complete)
+        self.assertEqual(partial.note, "飞天镜指月影。")
 
 
 class GroupTest(unittest.TestCase):

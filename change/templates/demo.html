@@ -20,7 +20,7 @@
     <div class="workspace">
       <section class="panel image-panel" aria-labelledby="image-heading">
         <h2 id="image-heading">探月图像</h2>
-        <form id="image-form" action="{{ url_for('generate_poem') }}" method="post" enctype="multipart/form-data">
+        <form id="image-form" action="{{ url_for('stream_poem') }}" method="post" enctype="multipart/form-data">
           <div class="preview">
             <img id="preview-image" alt="所选探月图片" {% if examples %}src="{{ url_for('example_file', index=0) }}"{% else %}hidden{% endif %}>
             <p id="preview-empty" {% if examples %}hidden{% endif %}>请选择图片</p>
@@ -48,40 +48,35 @@
           {% endif %}
         </form>
       </section>
-      <section class="panel poem-panel" id="poem-panel" aria-labelledby="poem-heading" aria-live="polite">
-        <h2 id="poem-heading">诗作</h2>
-        <p id="poem-empty" class="empty">等待生成</p>
-        <div class="poem-result" id="poem-result" hidden>
-          <div class="title-block" id="title-block">
-            <span class="field-label">标题</span>
-            <h3 id="poem-title"></h3>
+      <div class="response">
+        <section class="panel detail-panel" aria-labelledby="process-heading">
+          <h2 id="process-heading">思维链</h2>
+          <p id="process-empty" class="empty">等待模型开始构思</p>
+          <p id="process-result" class="prose" hidden></p>
+        </section>
+        <section class="panel poem-panel" id="poem-panel" aria-labelledby="poem-heading" hidden>
+          <h2 id="poem-heading">诗作</h2>
+          <div class="poem-result" id="poem-result">
+            <div class="title-block" id="title-block" hidden>
+              <span class="field-label">标题</span>
+              <h3 id="poem-title"></h3>
+            </div>
+            <p id="poem-body" class="verse"></p>
           </div>
-          <p id="poem-body" class="verse"></p>
-        </div>
-      </section>
-      <section class="panel detail-panel" aria-labelledby="process-heading">
-        <h2 id="process-heading">思维链</h2>
-        <p id="process-empty" class="empty">生成后显示模型的创作构思</p>
-        <p id="process-result" class="prose" hidden></p>
-      </section>
-      <section class="panel detail-panel" aria-labelledby="notes-heading">
-        <h2 id="notes-heading">备注</h2>
-        <p id="notes-empty" class="empty">生成后显示模型的诗句简注</p>
-        <p id="notes-result" class="prose" hidden></p>
-      </section>
-      <section class="panel review-panel" id="review" aria-labelledby="review-heading" hidden>
-        <h2 id="review-heading">选稿与格律</h2>
-        <div class="review-details">
-          <div>
-            <p id="selection" class="selection"></p>
-            <ul id="drafts" class="drafts" aria-label="候选诗格律分"></ul>
-          </div>
-          <dl class="rhyme" id="rhyme-details">
+        </section>
+        <section class="panel detail-panel" id="notes-panel" aria-labelledby="notes-heading" hidden>
+          <h2 id="notes-heading">备注</h2>
+          <p id="notes-result" class="prose"></p>
+        </section>
+        <section class="panel review-panel" id="review" aria-labelledby="review-heading" hidden>
+          <h2 id="review-heading">格律检查</h2>
+          <dl class="rhyme">
+            <div><dt>格律分</dt><dd id="score"></dd></div>
             <div><dt>偶数句韵脚</dt><dd id="endings"></dd></div>
             <div id="rhyme-group"><dt>最接近的平水韵部</dt><dd id="rhyme"></dd></div>
           </dl>
-        </div>
-      </section>
+        </section>
+      </div>
     </div>
     <noscript><p>请启用 JavaScript 后使用赋诗页面。</p></noscript>
   </main>

@@ -25,41 +25,99 @@ function setPreview(source) {
 }
 
 function resetResult() {
-  byId("process-empty").textContent = "生成后显示模型的创作构思";
-  byId("notes-empty").textContent = "生成后显示模型的诗句简注";
-  for (const name of ["poem", "process", "notes"]) {
-    byId(`${name}-empty`).hidden = false;
-    byId(`${name}-result`).hidden = true;
+  byId("process-empty").textContent = "等待模型开始构思";
+  byId("process-empty").hidden = false;
+  byId("process-result").hidden = true;
+  for (const id of ["poem-panel", "notes-panel", "review"]) byId(id).hidden = true;
+}
+
+function showThought(thought) {
+  byId("process-result").textContent = thought;
+  byId("process-result").hidden = !thought;
+  byId("process-empty").hidden = Boolean(thought);
+}
+
+function showPoem(title, poem) {
+  byId("poem-panel").hidden = !(title || poem);
+  byId("poem-title").textContent = title;
+  byId("title-block").hidden = !title;
+  byId("poem-body").textContent = poem;
+}
+
+function showNote(note) {
+  byId("notes-panel").hidden = !note;
+  byId("notes-result").textContent = note;
+}
+
+function showDelta(section, content) {
+  if (!content) return;
+  if (section === "thought") {
+    showThought(content);
+    showStatus("正在构思…");
+  } else if (section === "verse") {
+    const title = content.match(/^《([^》\n]+)》/);
+    if (title) showPoem(title[1], content.slice(title[0].length).trimStart());
+    else if (!content.startsWith("《")) showPoem("", content);
+    showStatus("正在写诗…");
+  } else if (section === "note") {
+    showNote(content);
+    showStatus("正在写备注…");
   }
-  byId("review").hidden = true;
 }
 
 function showResult(result) {
-  for (const [name, content] of [["process", result.thought], ["notes", result.note]]) {
-    byId(`${name}-result`).textContent = content;
-    byId(`${name}-result`).hidden = !content;
-    byId(`${name}-empty`).hidden = Boolean(content);
-    byId(`${name}-empty`).textContent = name === "process" ? "本次没有返回构思" : "本次没有返回备注";
-  }
-  byId("review").hidden = false;
-  byId("poem-empty").hidden = true;
-  byId("poem-result").hidden = false;
-  byId("poem-title").textContent = result.title;
-  byId("title-block").hidden = !result.title;
-  byId("poem-body").textContent = result.poem;
-  byId("selection").textContent = `生成了 ${result.drafts.length} 首，选用第 ${result.selected} 首。`;
-  const scores = result.drafts.map(({ number, score, complete }) => {
-    const item = document.createElement("li");
-    item.classList.toggle("selected", number === result.selected);
-    item.textContent = `第 ${number} 首 · ${score.toFixed(2)}${complete ? "" : " · 字段不完整"}`;
-    return item;
-  });
-  byId("drafts").replaceChildren(...scores);
+  showThought(result.thought);
+  byId("process-empty").textContent = "本次没有返回构思";
+  showPoem(result.title, result.poem);
+  showNote(result.note);
+  byId("review").hidden = !result.endings.length;
+  byId("score").textContent = result.drafts[0].score.toFixed(2);
   byId("endings").textContent = result.endings.join("、");
-  byId("rhyme-details").hidden = !result.endings.length;
   byId("rhyme").textContent = result.rhyme ?? "";
   byId("rhyme-group").hidden = !result.rhyme;
   showStatus(result.status, Boolean(result.status));
+}
+
+async function readReply(response) {
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}));
+    throw new Error(result.error ?? "赋诗失败，请重试。");
+  }
+  if (!response.headers.get("content-type")?.includes("application/x-ndjson")) {
+    throw new Error("赋诗服务暂时不可用，请稍后重试。");
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  const parts = { thought: "", verse: "", note: "" };
+  let buffer = "";
+  let finished = false;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      buffer += decoder.decode(value, { stream: !done });
+      const lines = buffer.split("\n");
+      buffer = lines.pop();
+      for (const line of lines) {
+        if (!line) continue;
+        const event = JSON.parse(line);
+        if (event.type === "delta") {
+          parts[event.section] += event.text;
+          showDelta(event.section, parts[event.section].trimStart());
+        } else if (event.type === "result") {
+          showResult(event.result);
+          finished = true;
+        } else if (event.type === "error") {
+          throw new Error(event.error);
+        }
+      }
+      if (done) {
+        if (finished) return;
+        throw new Error("输出中断，可以重新生成。");
+      }
+    }
+  } finally {
+    if (!finished) await reader.cancel().catch(() => {});
+  }
 }
 
 function setBusy(busy) {
@@ -98,16 +156,11 @@ form.addEventListener("submit", async (event) => {
   if (generateButton.disabled) return;
   const data = new FormData(form);
   resetResult();
-  showStatus("正在生成构思、诗作和备注。");
+  showStatus("等待模型开始构思…");
   setBusy(true);
   try {
     const response = await fetch(form.action, { method: "POST", body: data });
-    if (!response.headers.get("content-type")?.includes("application/json")) {
-      throw new Error("赋诗服务暂时不可用，请稍后重试。");
-    }
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error ?? "赋诗失败，请重试。");
-    showResult(result);
+    await readReply(response);
   } catch (error) {
     showStatus(error.message, true);
   } finally {

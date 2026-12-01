@@ -1,4 +1,5 @@
 from io import BytesIO
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -20,14 +21,24 @@ class DemoTest(unittest.TestCase):
         self.poem = parse("《渡荆门送别》\n渡远荆门外，来从楚国游。\n山随平野尽，江入大荒流。\n"
                           "月下飞天镜，云生结海楼。\n仍怜故乡水，万里送行舟。")
         composition = Composition("从江面写起。", self.poem, "飞天镜指水中月影。")
-        self.candidate = StructuredCandidate(composition, Prosody(LEXICON).score(self.poem))
+        self.prosody = Prosody(LEXICON)
+        self.candidate = StructuredCandidate(composition, self.prosody.score(self.poem))
         self.images = []
+        self.stream_finished = False
         self.client = create_app(self, [self.example], 4).test_client()
 
     def generate_structured(self, images):
         self.images = images
         self.assertTrue(all(Path(image).is_file() for image in images))
         return [self.candidate for _ in images]
+
+    def stream_structured(self, image):
+        self.images = [image]
+        yield "<thi"
+        yield "nk>从江面"
+        yield f"写起。</think>\n{self.poem.render()}\n<note>飞天镜指水中月影。</note>"
+        self.assertTrue(image.is_file())
+        self.stream_finished = True
 
     def test_examples_and_all_result_fields(self):
         page = self.client.get("/").get_data(as_text=True)
@@ -53,3 +64,17 @@ class DemoTest(unittest.TestCase):
         response = self.client.post("/api/poem", data={"image": (BytesIO(b"plain text"), "not-a-photo.png")})
         self.assertEqual(response.status_code, 400)
         self.assertEqual(self.client.post("/api/poem", data={"example": "-1"}).status_code, 400)
+
+    def test_upload_stream_sends_thought_before_generation_finishes(self):
+        data = {"image": (BytesIO(self.example.read_bytes()), "upload.png")}
+        with self.client.post("/api/poem/stream", data=data, buffered=False) as response:
+            self.assertEqual(response.mimetype, "application/x-ndjson")
+            stream = iter(response.response)
+            self.assertEqual(json.loads(next(stream)), {"type": "delta", "section": "thought", "text": "从江面"})
+            self.assertFalse(self.stream_finished)
+            self.assertTrue(self.images[0].is_file())
+            remaining = list(map(json.loads, stream))
+            self.assertEqual(remaining[-1]["result"]["thought"], "从江面写起。")
+            self.assertEqual(remaining[-1]["result"]["note"], "飞天镜指水中月影。")
+            self.assertTrue(self.stream_finished)
+        self.assertFalse(self.images[0].exists())

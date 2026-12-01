@@ -24,7 +24,8 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .heading { padding-block: 36px 25px; }
 h1 { font-family: var(--serif); font-size: clamp(2.25rem, 4vw, 3rem); font-weight: 700; letter-spacing: .075em; }
 .heading p { margin-top: 4px; color: var(--muted); }
-.workspace { display: grid; grid-template-columns: .93fr 1.07fr; gap: 16px; padding-bottom: 40px; }
+.workspace { display: grid; grid-template-columns: .93fr 1.07fr; align-items: start; gap: 16px; padding-bottom: 40px; }
+.response { display: grid; gap: 16px; min-width: 0; }
 .panel { min-width: 0; padding: 22px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; }
 h2 { font-size: 1rem; font-weight: 650; letter-spacing: .04em; }
 .preview { display: grid; place-items: center; height: clamp(210px, 31vw, 318px); margin-top: 14px; overflow: hidden; border: 1px solid #33455b; border-radius: 10px; background: #0a111c; color: var(--muted); }
@@ -45,7 +46,7 @@ h2 { font-size: 1rem; font-weight: 650; letter-spacing: .04em; }
 .example:disabled { opacity: .7; cursor: default; }
 .example img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 3px; }
 .poem-panel { display: flex; flex-direction: column; background: radial-gradient(ellipse at 50% 38%, #26354a 0, #192536 75%); }
-.poem-panel .empty, .poem-result { flex: 1; display: grid; place-content: center; text-align: center; }
+.poem-result { flex: 1; display: grid; place-content: center; text-align: center; }
 .poem-result { padding-block: 20px; }
 .field-label { display: block; color: var(--muted); font-size: .875rem; }
 .title-block h3 { margin-block: 5px 15px; font-family: var(--serif); font-size: clamp(1.6rem, 3vw, 2.1rem); letter-spacing: .09em; }
@@ -53,20 +54,14 @@ h2 { font-size: 1rem; font-weight: 650; letter-spacing: .04em; }
 .empty { color: var(--muted); }
 .detail-panel > p { margin-top: 13px; }
 .prose { white-space: pre-wrap; overflow-wrap: anywhere; }
-.review-panel { grid-column: 1 / -1; }
-.review-details { display: grid; grid-template-columns: 1fr .85fr; gap: 12px 30px; margin-top: 10px; }
-.selection, .rhyme { color: var(--muted); font-size: .875rem; }
-.drafts { display: flex; flex-wrap: wrap; gap: 7px; margin: 9px 0 0; padding: 0; list-style: none; }
-.drafts li { padding: 3px 8px; border-radius: 5px; background: #202f43; font-size: .875rem; color: var(--muted); }
-.drafts .selected { background: #304765; color: #e3efff; }
+.rhyme { margin-top: 10px; color: var(--muted); font-size: .875rem; }
 .rhyme div { display: flex; flex-wrap: wrap; gap: 3px 9px; margin-top: 4px; }
 .rhyme dd { color: var(--text); }
 
 @media (max-width: 690px) {
   .shell { width: calc(100% - 28px); }
   .heading { padding-block: 23px 18px; }
-  .workspace { grid-template-columns: 1fr; gap: 12px; }
+  .workspace, .response { grid-template-columns: 1fr; gap: 12px; }
   .panel { padding: 17px; }
   .poem-panel { min-height: 247px; }
-  .review-details { grid-template-columns: 1fr; }
 }
