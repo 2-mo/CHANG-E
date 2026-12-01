@@ -1,4 +1,4 @@
-# CHANG-E · 看图赋诗
+# CHANG-E · 月球赋诗大模型
 
 CHANG-E 从探月图片和已有候选诗稿构建数据，在 InternVL2-2B 上做 LoRA SFT，再用格律奖励做多模态 GRPO。训练权重可通过命令行生成五言诗，也可接入本地 Flask 页面。
 
