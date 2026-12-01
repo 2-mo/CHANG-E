@@ -72,7 +72,7 @@ CUDA_VISIBLE_DEVICES=0 python -m change.demo \
   --image-tiles 2 --port 7860
 ```
 
-打开 `http://127.0.0.1:7860`，上传图片并点击「赋诗」。通过 `--example` 可加入本地示例图。页面打开时会为第一张示例图赋诗。`POST /api/poem/stream` 用 NDJSON 传输同一次生成。思维链先展开，开始出诗后自动折叠。诗题以书名号显示，备注和格律检查排列在诗作下方。`POST /api/poem` 可通过 `--candidates 4` 配置批量择优。
+打开 `http://127.0.0.1:7860`，上传图片并点击「赋诗」。通过 `--example` 可加入本地示例图。页面打开时会为第一张示例图赋诗。`POST /api/poem/stream` 用 NDJSON 传输同一次生成。思维链先展开并随输出滚动，开始出诗后折叠为一行预览，点击可重新展开。诗题以书名号显示，备注和格律检查排列在诗作下方。`POST /api/poem` 可通过 `--candidates 4` 配置批量择优。
 
 ### 完整 GRPO 与单次出诗对照
 

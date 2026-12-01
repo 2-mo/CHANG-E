@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#181511">
+  <meta name="theme-color" content="#f1e9d9">
   <title>CHANG-E · 月球赋诗大模型</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='demo.css') }}">
   <script src="{{ url_for('static', filename='demo.js') }}" defer></script>
@@ -52,8 +52,11 @@
       </section>
       <div class="panel response" id="response">
         <details id="process-panel" class="reasoning" hidden>
-          <summary>思维链</summary>
-          <div class="reasoning-body">
+          <summary>
+            <span id="process-label">思维链</span>
+            <span id="process-peek" class="reasoning-peek" aria-hidden="true" hidden></span>
+          </summary>
+          <div class="reasoning-body" tabindex="0" role="region" aria-labelledby="process-label">
             <p id="process-empty" class="empty">等待模型开始构思</p>
             <p id="process-result" class="prose" hidden></p>
           </div>

@@ -6,6 +6,7 @@ const uploadButton = document.querySelector("#upload-button");
 const generateButton = document.querySelector("#generate-button");
 const examples = [...document.querySelectorAll(".example")];
 const statusMessage = document.querySelector("#status");
+const thoughtViewport = document.querySelector(".reasoning-body");
 let objectURL;
 let verseStarted = false;
 
@@ -40,13 +41,21 @@ function resetResult() {
   byId("review").hidden = true;
 }
 
+function updateThoughtFade() {
+  const { scrollTop, scrollHeight, clientHeight } = thoughtViewport;
+  thoughtViewport.classList.toggle("more-above", scrollTop > 2);
+  thoughtViewport.classList.toggle("more-below", clientHeight > 0 && scrollHeight - scrollTop - clientHeight > 2);
+}
+
 function showThought(thought) {
-  const viewport = document.querySelector(".reasoning-body");
-  const following = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 24;
+  const following = thoughtViewport.scrollHeight - thoughtViewport.scrollTop - thoughtViewport.clientHeight < 24;
   byId("process-result").textContent = thought;
   byId("process-result").hidden = !thought;
   byId("process-empty").hidden = Boolean(thought);
-  if (!verseStarted && following) viewport.scrollTop = viewport.scrollHeight;
+  byId("process-peek").textContent = thought.replace(/\s+/g, " ").trim();
+  byId("process-peek").hidden = !thought;
+  if (!verseStarted && following) thoughtViewport.scrollTop = thoughtViewport.scrollHeight;
+  updateThoughtFade();
 }
 
 function showPoem(title, poem) {
@@ -68,7 +77,7 @@ function startPoem() {
   if (verseStarted) return;
   verseStarted = true;
   byId("response").classList.remove("is-thinking");
-  document.querySelector(".reasoning-body").scrollTop = 0;
+  thoughtViewport.scrollTop = 0;
   byId("process-panel").open = false;
   byId("poem-panel").hidden = false;
 }
@@ -197,5 +206,9 @@ form.addEventListener("submit", async (event) => {
     setBusy(false);
   }
 });
+
+thoughtViewport.addEventListener("scroll", updateThoughtFade, { passive: true });
+byId("process-panel").addEventListener("toggle", updateThoughtFade);
+new ResizeObserver(updateThoughtFade).observe(thoughtViewport);
 
 if (exampleIndex.value) form.requestSubmit();
