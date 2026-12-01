@@ -5,9 +5,29 @@ from dataclasses import asdict, dataclass
 import json
 import os
 from pathlib import Path
+import re
 
 from .data import LEXICON, messages
 from .rules import Poem, Prosody, Score, parse
+
+NOTE_HEADING = re.compile(
+    r"(?m)^[ \t]*(构思|创作构思|创作思路|主体|画面|说明|备注|词意|注释|解释|题解|释义)[：:][ \t]*"
+)
+
+
+def parse_explanation(text):
+    text = text.strip().removesuffix("<|im_end|>").removesuffix("<|endoftext|>").replace("**", "")
+    headings = list(NOTE_HEADING.finditer(text))
+    fields = {}
+    for index, heading in enumerate(headings):
+        end = headings[index + 1].start() if index + 1 < len(headings) else len(text)
+        value = text[heading.end():end].strip()
+        if value and not parse(value).complete:
+            fields[heading[1]] = value
+    idea = next((fields[name] for name in ("构思", "创作构思", "创作思路", "说明", "画面", "主体")
+                 if name in fields), "")
+    note = next((fields[name] for name in ("备注", "词意", "注释", "解释", "题解", "释义") if name in fields), "")
+    return idea, note
 
 
 @dataclass(frozen=True)
@@ -43,6 +63,19 @@ class Generator:
             poem = parse(text)
             candidates.append(Candidate(text, poem, self.prosody.score(poem)))
         return candidates
+
+    def explain(self, image, poem):
+        prompt = (
+            "你是诗歌编辑。为下面这首已经写完的诗补充两段简洁的白话说明。"
+            "按这两个字段输出，每个字段不超过50字。\n"
+            "构思：指出可见的主体，说明它如何写进诗的一个意象。\n"
+            "备注：解释诗中一个较难懂的词或意象。\n"
+            "只写两个字段，勿续写诗。诗稿如下：\n" + poem.render()
+        )
+        request = self.request(messages=[{"role": "user", "content": "<image>\n" + prompt}],
+                               images=[str(Path(image).resolve(strict=True))])
+        response = self.engine.infer([request], self.config(temperature=0, max_tokens=150), use_tqdm=False)[0]
+        return parse_explanation(response.choices[0].message.content or "")
 
 
 def best(candidates):

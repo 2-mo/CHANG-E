@@ -2,6 +2,7 @@ import unittest
 from pathlib import Path
 
 from change.data import LEXICON, Picture, group_images, make_splits
+from change.inference import parse_explanation
 from change.rules import Poem, Prosody, parse
 
 
@@ -39,6 +40,14 @@ class RulesTest(unittest.TestCase):
         duplicate = self.prosody.score(Poem(poem.title, (*poem.lines[:-1], poem.lines[1])))
         self.assertEqual(duplicate.repeated_endings, 1)
         self.assertLess(duplicate.total, baseline.total)
+
+    def test_explanation_extracts_prose_and_drops_a_rewritten_poem(self):
+        self.assertEqual(parse_explanation(f"构思：\n{POEM}\n备注：星槎指航行的船。<|im_end|>"),
+                         ("", "星槎指航行的船。"))
+        self.assertEqual(parse_explanation("主体：火箭\n说明：诗中写成银箭。\n词意：揽月指探月。"),
+                         ("诗中写成银箭。", "揽月指探月。"))
+        self.assertEqual(parse_explanation("**创作构思：**用红旗点题。\n**解释：**赤旌指红旗。"),
+                         ("用红旗点题。", "赤旌指红旗。"))
 
 
 class GroupTest(unittest.TestCase):

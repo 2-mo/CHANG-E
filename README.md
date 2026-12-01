@@ -57,9 +57,9 @@ CUDA_VISIBLE_DEVICES=0 python -m change.evaluate \
 
 ```bash
 CUDA_VISIBLE_DEVICES=0 python -m change.demo \
-  --model models/sft-v1 --candidates 4 --port 7860
+  --model models/sft-v1 --notes-model models/base --candidates 4 --port 7860
 ```
 
-打开 `http://127.0.0.1:7860`，上传图片并点击「赋诗」。通过 `--example` 可加入本地示例图。若要体验 GRPO 单次生成，使用 `--candidates 1 --adapter runs/grpo-v1/checkpoint-80`。首轮结果和演示版本选择见 [评测报告](EXPERIMENT.md)。
+打开 `http://127.0.0.1:7860`，上传图片并点击「赋诗」。标题和正文分别展示，创作过程包含基于图和成诗生成的构思说明，以及实际选稿分数，备注包含诗句简注和韵脚。通过 `--example` 可加入本地示例图，网页打开时会为第一张示例图赋诗。若要体验 GRPO 单次生成，使用 `--candidates 1 --adapter runs/grpo-v1/checkpoint-80`。首轮结果和演示版本选择见 [评测报告](EXPERIMENT.md)。
 
 Git 跟踪代码、版本化韵表与说明。完整图片、原始诗稿、模型权重和运行结果保存在本地 `data/`、`models/`、`runs/`。
