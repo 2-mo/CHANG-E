@@ -43,7 +43,7 @@ CUDA_VISIBLE_DEVICES=0 python -m change.inference image.jpg \
   --model models/sft-v1 --adapter runs/grpo-v1/checkpoint-80 --json
 
 CUDA_VISIBLE_DEVICES=0 python -m change.evaluate \
-  --sft runs/sft-v1/checkpoint-436 --grpo runs/grpo-v1/checkpoint-80 \
+  --sft-model models/sft-v1 --grpo runs/grpo-v1/checkpoint-80 \
   --base-baseline --output runs/test-v1
 ```
 
@@ -57,9 +57,9 @@ CUDA_VISIBLE_DEVICES=0 python -m change.evaluate \
 
 ```bash
 CUDA_VISIBLE_DEVICES=0 python -m change.demo \
-  --model models/sft-v1 --adapter runs/grpo-v1/checkpoint-80 --port 7860
+  --model models/sft-v1 --candidates 4 --port 7860
 ```
 
-打开 `http://127.0.0.1:7860`，上传图片并点击「赋诗」。通过 `--example` 可加入本地示例图。
+打开 `http://127.0.0.1:7860`，上传图片并点击「赋诗」。通过 `--example` 可加入本地示例图。若要体验 GRPO 单次生成，使用 `--candidates 1 --adapter runs/grpo-v1/checkpoint-80`。首轮结果和演示版本选择见 [评测报告](EXPERIMENT.md)。
 
 Git 跟踪代码、版本化韵表与说明。完整图片、原始诗稿、模型权重和运行结果保存在本地 `data/`、`models/`、`runs/`。

@@ -52,9 +52,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", default="models/base")
     parser.add_argument("--dataset", type=Path, default=Path("data/moonseeker-v1"))
-    parser.add_argument("--sft", type=Path, required=True)
+    parser.add_argument("--sft-model", default="models/sft-v1", help="Merged SFT model and GRPO reference")
+    parser.add_argument("--sft", type=Path, help="Evaluate an unmerged SFT LoRA on --model instead")
     parser.add_argument("--grpo", type=Path)
-    parser.add_argument("--grpo-model", default="models/sft-v1")
     parser.add_argument("--base-baseline", action="store_true")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--split", choices=("val", "test"), default="test")
@@ -75,11 +75,11 @@ def main():
         parser.error("No evaluation rows")
     args.output.mkdir(parents=True, exist_ok=False)
 
-    sft, sft_time = generate(dataset, args.model, args.sft, rows, 4, args)
+    sft, sft_time = generate(dataset, args.model if args.sft else args.sft_model, args.sft, rows, 4, args)
     outputs = {"sft_single": [group[0] for group in sft], "sft_best_of_4": [best(group) for group in sft]}
     elapsed = {"sft_four_candidates": sft_time}
     if args.grpo:
-        grpo, elapsed["grpo_single"] = generate(dataset, args.grpo_model, args.grpo, rows, 1, args)
+        grpo, elapsed["grpo_single"] = generate(dataset, args.sft_model, args.grpo, rows, 1, args)
         outputs["grpo_single"] = [group[0] for group in grpo]
     if args.base_baseline:
         base, elapsed["base_single"] = generate(dataset, args.model, None, rows, 1, args)
@@ -88,7 +88,8 @@ def main():
     metrics = {name: summarize(results) for name, results in outputs.items()}
     write_json(args.output / "metrics.json", {
         "split": args.split, "seed": args.seed, "temperature": args.temperature,
-        "n": len(rows), "elapsed_seconds": elapsed, "variants": metrics,
+        "n": len(rows), "image_tiles": args.image_tiles, "batch_size": args.batch_size,
+        "elapsed_seconds": elapsed, "variants": metrics,
     })
     write_jsonl(args.output / "predictions.jsonl", (
         {"image_id": row["image_id"], "image": row["images"][0],

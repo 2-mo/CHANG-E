@@ -40,8 +40,6 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=7860)
     args = parser.parse_args()
-    if args.adapter is None:
-        parser.error("Pass --adapter pointing to a trained checkpoint")
     generator = Generator(args.model, args.adapter, image_tiles=args.image_tiles, attention=args.attention)
     build_ui(generator, args.example, args.candidates).queue().launch(server_name=args.host, server_port=args.port)
 
