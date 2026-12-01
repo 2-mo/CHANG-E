@@ -10,6 +10,7 @@ from time import perf_counter
 
 from .data import read_jsonl, write_json, write_jsonl
 from .inference import Generator, best
+from .rules import Poem
 
 
 def generate(dataset, model, adapter, rows, k, args):
@@ -37,8 +38,12 @@ def summarize(candidates):
     motifs = Counter(line for lines in valid for line in lines)
     return {
         "n": len(scores), "format_rate": mean(s.complete for s in scores),
+        "first_verse_format_rate": mean(Poem(result.poem.title, result.poem.lines[:8]).complete
+                                        for result in candidates),
         "titled_rate": mean(bool(result.poem.title) for result in candidates),
         "strict_rhyme_rate": mean(s.rhyme == 1.0 for s in scores),
+        "titled_and_strict_rhyme_rate": mean(bool(result.poem.title) and result.score.rhyme == 1.0
+                                            for result in candidates),
         "mean_rhyme": mean(s.rhyme for s in scores), "mean_tone_key_positions": mean(s.tone for s in scores),
         "mean_rule_reward": mean(s.total for s in scores),
         "uncertain_positions_per_valid": mean(s.uncertain_positions for s in scores if s.complete) if valid else None,
@@ -56,6 +61,7 @@ def main():
     parser.add_argument("--sft", type=Path, help="Evaluate an unmerged SFT LoRA on --model instead")
     parser.add_argument("--grpo", type=Path)
     parser.add_argument("--base-baseline", action="store_true")
+    parser.add_argument("--single-only", action="store_true", help="Sample one poem per image for every model")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--split", choices=("val", "test"), default="test")
     parser.add_argument("--limit", type=int)
@@ -75,9 +81,12 @@ def main():
         parser.error("No evaluation rows")
     args.output.mkdir(parents=True, exist_ok=False)
 
-    sft, sft_time = generate(dataset, args.model if args.sft else args.sft_model, args.sft, rows, 4, args)
-    outputs = {"sft_single": [group[0] for group in sft], "sft_best_of_4": [best(group) for group in sft]}
-    elapsed = {"sft_four_candidates": sft_time}
+    sft_count = 1 if args.single_only else 4
+    sft, sft_time = generate(dataset, args.model if args.sft else args.sft_model, args.sft, rows, sft_count, args)
+    outputs = {"sft_single": [group[0] for group in sft]}
+    elapsed = {"sft_single" if args.single_only else "sft_four_candidates": sft_time}
+    if not args.single_only:
+        outputs["sft_best_of_4"] = [best(group) for group in sft]
     if args.grpo:
         grpo, elapsed["grpo_single"] = generate(dataset, args.sft_model, args.grpo, rows, 1, args)
         outputs["grpo_single"] = [group[0] for group in grpo]
@@ -89,6 +98,7 @@ def main():
     write_json(args.output / "metrics.json", {
         "split": args.split, "seed": args.seed, "temperature": args.temperature,
         "n": len(rows), "image_tiles": args.image_tiles, "batch_size": args.batch_size,
+        "max_output_tokens": 128, "single_only": args.single_only,
         "elapsed_seconds": elapsed, "variants": metrics,
     })
     write_jsonl(args.output / "predictions.jsonl", (

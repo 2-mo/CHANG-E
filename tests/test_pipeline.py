@@ -2,6 +2,8 @@ import unittest
 from pathlib import Path
 
 from change.data import LEXICON, Picture, group_images, make_splits
+from change.evaluate import summarize
+from change.inference import Candidate
 from change.rules import Poem, Prosody, parse
 from change.structured import CompositionStream, archived_composition, decode
 
@@ -28,6 +30,13 @@ class RulesTest(unittest.TestCase):
             score = self.prosody.score(parse(text))
             self.assertFalse(score.complete)
             self.assertLessEqual(score.total, 0.15)
+
+    def test_benchmark_distinguishes_raw_format_from_recoverable_poem(self):
+        text = POEM + "\n注：多余的注释。"
+        poem = parse(text)
+        result = summarize([Candidate(text, poem, self.prosody.score(poem))])
+        self.assertEqual(result["format_rate"], 0)
+        self.assertEqual(result["first_verse_format_rate"], 1)
 
     def test_rhyme_and_repetition_detect_bad_edits(self):
         poem = parse(POEM)

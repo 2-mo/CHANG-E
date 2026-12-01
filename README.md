@@ -60,18 +60,38 @@ CUDA_VISIBLE_DEVICES=0 python -m change.evaluate \
 ```bash
 python -m change.structured --archive ../MoonSeeker/jsons/new_result.json
 
-CUDA_VISIBLE_DEVICES=0 python -m change.train sft \
+CUDA_VISIBLE_DEVICES=0,1 NPROC_PER_NODE=2 python -m change.train sft \
   --model models/sft-v1 --dataset data/moonseeker-structured-v2 \
-  --run runs/sft-reasoning-v1 --steps 120 --batch-size 1 --accumulation 4 --save-steps 60 \
+  --run runs/sft-reasoning-full --epochs 2 --batch-size 1 --accumulation 4 --save-steps 218 \
   --image-tiles 2 --max-length 3072
 ```
 
 ```bash
 CUDA_VISIBLE_DEVICES=0 python -m change.demo \
-  --model models/sft-v1 --adapter runs/sft-reasoning-v1/checkpoint-120 \
+  --model models/sft-v1 --adapter runs/sft-reasoning-full/checkpoint-436 \
   --image-tiles 2 --port 7860
 ```
 
-打开 `http://127.0.0.1:7860`，上传图片并点击「赋诗」。通过 `--example` 可加入本地示例图。页面打开时会为第一张示例图赋诗。`POST /api/poem/stream` 用 NDJSON 逐段传输一次真实生成，构思先出现，随后显示标题、诗作和备注，最后显示格律检查。`POST /api/poem` 仍支持用 `--candidates 4` 配置批量择优。诗作单独输出的 SFT 与 GRPO 对照见 [评测报告](EXPERIMENT.md)。
+打开 `http://127.0.0.1:7860`，上传图片并点击「赋诗」。通过 `--example` 可加入本地示例图。页面打开时会为第一张示例图赋诗。`POST /api/poem/stream` 用 NDJSON 传输同一次生成。思维链先展开，开始出诗后自动折叠。诗题以书名号显示，备注和格律检查排列在诗作下方。`POST /api/poem` 可通过 `--candidates 4` 配置批量择优。
+
+### 完整 GRPO 与单次出诗对照
+
+从完整构思 SFT 的合并权重开始，以直接出诗提示做一整轮 GRPO。两张 GPU 使用环境中的 vLLM 0.11.0 采样，每张训练图生成四首。训练约束奖励只评估诗的格式、韵、平仄和重复。
+
+```bash
+CUDA_VISIBLE_DEVICES=0 python -m change.model \
+  --merge-sft runs/sft-reasoning-full/checkpoint-436 --output models/sft-reasoning-full
+
+CUDA_VISIBLE_DEVICES=0,1 NPROC_PER_NODE=2 python -m change.train grpo \
+  --model models/sft-reasoning-full --run runs/grpo-direct-full --epochs 1 \
+  --batch-size 2 --accumulation 8 --generation-batch-size 64 --save-steps 52 \
+  --image-tiles 2 --max-length 1152 --completion-tokens 96 --vllm
+
+CUDA_VISIBLE_DEVICES=0 python -m change.evaluate \
+  --sft-model models/sft-reasoning-full --grpo runs/grpo-direct-full/checkpoint-104 \
+  --base-baseline --single-only --image-tiles 2 --output runs/test-full-direct
+```
+
+直接出诗使用同样的提示和解码设置，在同一批留出图上各生成一次。指标和样例见 [评测报告](EXPERIMENT.md)。
 
 Git 跟踪代码、版本化韵表与说明。完整图片、原始诗稿、模型权重和运行结果保存在本地 `data/`、`models/`、`runs/`。

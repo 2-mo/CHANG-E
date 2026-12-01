@@ -1,6 +1,7 @@
 """Stage the pinned InternVL2-2B snapshot with its Transformers 4.57 compatibility fixes."""
 
 import argparse
+import json
 from hashlib import file_digest
 from pathlib import Path
 import shutil
@@ -76,10 +77,12 @@ def main():
     if output.exists():
         parser.error(f"Choose a new model directory: {output}")
     if args.merge_sft:
-        source = (args.source or Path("models/base")).resolve(strict=True)
+        adapter = args.merge_sft.resolve(strict=True)
+        config = json.loads((adapter / "adapter_config.json").read_text(encoding="utf-8"))
+        source = (args.source or Path(config["base_model_name_or_path"])).resolve(strict=True)
         subprocess.run([
             sys.executable, "-m", "swift.cli.main", "export", "--model", str(source), "--model_type", "internvl2",
-            "--adapters", str(args.merge_sft.resolve(strict=True)), "--merge_lora", "true",
+            "--adapters", str(adapter), "--merge_lora", "true",
             "--output_dir", str(output.resolve()), "--torch_dtype", "bfloat16", "--attn_impl", "eager",
             "--use_hf", "true",
         ], check=True)

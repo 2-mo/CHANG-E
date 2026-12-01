@@ -7,6 +7,7 @@ const generateButton = document.querySelector("#generate-button");
 const examples = [...document.querySelectorAll(".example")];
 const statusMessage = document.querySelector("#status");
 let objectURL;
+let verseStarted = false;
 
 const byId = (id) => document.getElementById(id);
 
@@ -25,22 +26,33 @@ function setPreview(source) {
 }
 
 function resetResult() {
+  verseStarted = false;
+  byId("response").classList.remove("is-thinking");
+  byId("process-panel").open = false;
+  byId("process-panel").hidden = true;
+  byId("poem-panel").hidden = false;
   byId("process-empty").textContent = "等待模型开始构思";
-  byId("process-empty").hidden = false;
-  byId("process-result").hidden = true;
-  for (const id of ["poem-panel", "notes-panel", "review"]) byId(id).hidden = true;
+  byId("poem-empty").textContent = "选择一张图片来赋诗";
+  showThought("");
+  showPoem("", "");
+  showNote("");
+  byId("review").hidden = true;
 }
 
 function showThought(thought) {
+  const viewport = document.querySelector(".reasoning-body");
+  const following = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 24;
   byId("process-result").textContent = thought;
   byId("process-result").hidden = !thought;
   byId("process-empty").hidden = Boolean(thought);
+  if (!verseStarted && following) viewport.scrollTop = viewport.scrollHeight;
 }
 
 function showPoem(title, poem) {
-  byId("poem-panel").hidden = !(title || poem);
-  byId("poem-title").textContent = title;
-  byId("title-block").hidden = !title;
+  byId("poem-result").hidden = !(title || poem);
+  byId("poem-empty").hidden = Boolean(title || poem);
+  byId("poem-title").textContent = title ? `《${title}》` : "";
+  byId("poem-title").hidden = !title;
   byId("poem-body").textContent = poem;
 }
 
@@ -49,12 +61,22 @@ function showNote(note) {
   byId("notes-result").textContent = note;
 }
 
+function startPoem() {
+  if (verseStarted) return;
+  verseStarted = true;
+  byId("response").classList.remove("is-thinking");
+  document.querySelector(".reasoning-body").scrollTop = 0;
+  byId("process-panel").open = false;
+  byId("poem-panel").hidden = false;
+}
+
 function showDelta(section, content) {
   if (!content) return;
   if (section === "thought") {
     showThought(content);
     showStatus("正在构思…");
   } else if (section === "verse") {
+    startPoem();
     const title = content.match(/^《([^》\n]+)》/);
     if (title) showPoem(title[1], content.slice(title[0].length).trimStart());
     else if (!content.startsWith("《")) showPoem("", content);
@@ -66,6 +88,7 @@ function showDelta(section, content) {
 }
 
 function showResult(result) {
+  startPoem();
   showThought(result.thought);
   byId("process-empty").textContent = "本次没有返回构思";
   showPoem(result.title, result.poem);
@@ -156,6 +179,10 @@ form.addEventListener("submit", async (event) => {
   if (generateButton.disabled) return;
   const data = new FormData(form);
   resetResult();
+  byId("response").classList.add("is-thinking");
+  byId("process-panel").hidden = false;
+  byId("process-panel").open = true;
+  byId("poem-panel").hidden = true;
   showStatus("等待模型开始构思…");
   setBusy(true);
   try {

@@ -42,8 +42,9 @@ class DemoTest(unittest.TestCase):
 
     def test_examples_and_all_result_fields(self):
         page = self.client.get("/").get_data(as_text=True)
-        for label in ("标题", "诗作", "思维链", "备注"):
+        for label in ("诗作", "思维链", "备注"):
             self.assertIn(label, page)
+        self.assertNotIn(">标题<", page)
         self.assertEqual(self.client.get("/examples/0", buffered=True).mimetype, "image/png")
         self.assertEqual(self.client.get("/examples/1").status_code, 404)
         response = self.client.post("/api/poem", data={"example": "0"})
