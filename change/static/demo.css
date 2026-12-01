@@ -1,0 +1,72 @@
+:root {
+  color-scheme: dark;
+  --page: #0e1623;
+  --surface: #162131;
+  --border: #2d3d52;
+  --text: #f1f5fa;
+  --muted: #acbacb;
+  --accent: #c9e0ff;
+  --serif: "Songti SC", "Noto Serif CJK SC", "SimSun", serif;
+  font-family: "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, sans-serif;
+  color: var(--text);
+  background: var(--page);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; line-height: 1.6; }
+h1, h2, h3, p, dl, dd { margin: 0; }
+button { font: inherit; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.shell { width: min(1056px, calc(100% - 48px)); margin-inline: auto; }
+.topbar { border-bottom: 1px solid #263446; }
+.brand { padding-block: 18px; font-size: 1rem; font-weight: 700; letter-spacing: .19em; }
+.heading { padding-block: 36px 25px; }
+h1 { font-family: var(--serif); font-size: clamp(2.25rem, 4vw, 3rem); font-weight: 700; letter-spacing: .075em; }
+.heading p { margin-top: 4px; color: var(--muted); }
+.workspace { display: grid; grid-template-columns: .93fr 1.07fr; gap: 16px; padding-bottom: 40px; }
+.panel { min-width: 0; padding: 22px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; }
+h2 { font-size: 1rem; font-weight: 650; letter-spacing: .04em; }
+.preview { display: grid; place-items: center; height: clamp(210px, 31vw, 318px); margin-top: 14px; overflow: hidden; border: 1px solid #33455b; border-radius: 10px; background: #0a111c; color: var(--muted); }
+.preview img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.actions { display: flex; gap: 10px; margin-top: 14px; }
+.button { min-height: 44px; padding: 8px 17px; border: 1px solid transparent; border-radius: 8px; cursor: pointer; font-weight: 650; }
+.button:disabled { opacity: .58; cursor: default; }
+.secondary { color: var(--text); background: #1e2c3f; border-color: #3c5068; }
+.secondary:not(:disabled):hover { background: #283b53; }
+.primary { flex: 1; color: #172741; background: var(--accent); }
+.primary:not(:disabled):hover { background: #e1edff; }
+.status { margin-top: 10px; color: var(--muted); font-size: .875rem; }
+.status.error { color: #ffbaa9; }
+.examples { display: flex; align-items: center; gap: 12px; margin-top: 16px; color: var(--muted); font-size: .875rem; }
+.thumbnails { display: flex; flex-wrap: wrap; gap: 8px; }
+.example { display: block; width: 56px; height: 40px; padding: 2px; border: 1px solid #425670; border-radius: 6px; background: #0a111c; cursor: pointer; }
+.example[aria-pressed="true"] { border: 2px solid var(--accent); padding: 1px; }
+.example:disabled { opacity: .7; cursor: default; }
+.example img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 3px; }
+.poem-panel { display: flex; flex-direction: column; background: radial-gradient(ellipse at 50% 38%, #26354a 0, #192536 75%); }
+.poem-panel .empty, .poem-result { flex: 1; display: grid; place-content: center; text-align: center; }
+.poem-result { padding-block: 20px; }
+.field-label { display: block; color: var(--muted); font-size: .875rem; }
+.title-block h3 { margin-block: 5px 15px; font-family: var(--serif); font-size: clamp(1.6rem, 3vw, 2.1rem); letter-spacing: .09em; }
+.verse { font-family: var(--serif); font-size: clamp(1.16rem, 2.3vw, 1.64rem); line-height: 1.95; letter-spacing: .04em; white-space: pre-wrap; overflow-wrap: anywhere; }
+.empty { color: var(--muted); }
+.detail-panel > p { margin-top: 13px; }
+.prose { white-space: pre-wrap; overflow-wrap: anywhere; }
+.review-panel { grid-column: 1 / -1; }
+.review-details { display: grid; grid-template-columns: 1fr .85fr; gap: 12px 30px; margin-top: 10px; }
+.selection, .rhyme { color: var(--muted); font-size: .875rem; }
+.drafts { display: flex; flex-wrap: wrap; gap: 7px; margin: 9px 0 0; padding: 0; list-style: none; }
+.drafts li { padding: 3px 8px; border-radius: 5px; background: #202f43; font-size: .875rem; color: var(--muted); }
+.drafts .selected { background: #304765; color: #e3efff; }
+.rhyme div { display: flex; flex-wrap: wrap; gap: 3px 9px; margin-top: 4px; }
+.rhyme dd { color: var(--text); }
+
+@media (max-width: 690px) {
+  .shell { width: calc(100% - 28px); }
+  .heading { padding-block: 23px 18px; }
+  .workspace { grid-template-columns: 1fr; gap: 12px; }
+  .panel { padding: 17px; }
+  .poem-panel { min-height: 247px; }
+  .review-details { grid-template-columns: 1fr; }
+}

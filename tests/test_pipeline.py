@@ -2,8 +2,8 @@ import unittest
 from pathlib import Path
 
 from change.data import LEXICON, Picture, group_images, make_splits
-from change.inference import parse_explanation
 from change.rules import Poem, Prosody, parse
+from change.structured import archived_composition, decode
 
 
 POEM = """《渡荆门送别》
@@ -41,13 +41,15 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(duplicate.repeated_endings, 1)
         self.assertLess(duplicate.total, baseline.total)
 
-    def test_explanation_extracts_prose_and_drops_a_rewritten_poem(self):
-        self.assertEqual(parse_explanation(f"构思：\n{POEM}\n备注：星槎指航行的船。<|im_end|>"),
-                         ("", "星槎指航行的船。"))
-        self.assertEqual(parse_explanation("主体：火箭\n说明：诗中写成银箭。\n词意：揽月指探月。"),
-                         ("诗中写成银箭。", "揽月指探月。"))
-        self.assertEqual(parse_explanation("**创作构思：**用红旗点题。\n**解释：**赤旌指红旗。"),
-                         ("用红旗点题。", "赤旌指红旗。"))
+    def test_structured_response_keeps_the_models_text_separate(self):
+        thought, note = "图中有月影，先写江面。", "飞天镜指江上月影。"
+        answer = archived_composition([thought, f"{POEM}\n\n注：{note}"])
+        result = decode(answer + "<|im_end|>")
+        self.assertTrue(result.complete)
+        self.assertEqual((result.thought, result.poem.render(), result.note), (thought, POEM, note))
+        partial = decode(POEM)
+        self.assertFalse(partial.complete)
+        self.assertEqual(partial.note, "")
 
 
 class GroupTest(unittest.TestCase):

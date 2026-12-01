@@ -1,6 +1,6 @@
 # CHANG-E · 看图赋诗
 
-CHANG-E 从探月图片和已有候选诗稿构建数据，在 InternVL2-2B 上做 LoRA SFT，再用格律奖励做多模态 GRPO。训练权重可通过命令行生成五言诗，也可接入本地 Gradio 页面。
+CHANG-E 从探月图片和已有候选诗稿构建数据，在 InternVL2-2B 上做 LoRA SFT，再用格律奖励做多模态 GRPO。训练权重可通过命令行生成五言诗，也可接入本地 Flask 页面。
 
 ## 环境
 
@@ -55,11 +55,22 @@ CUDA_VISIBLE_DEVICES=0 python -m change.evaluate \
 
 ## 本地 Demo
 
+页面使用一个写诗模型在同一次回答中生成构思、标题、正文和备注。先从同一份已分组的数据导出完整回答，再用合并后的 SFT 模型补训一个 LoRA。
+
 ```bash
-CUDA_VISIBLE_DEVICES=0 python -m change.demo \
-  --model models/sft-v1 --notes-model models/base --candidates 4 --port 7860
+python -m change.structured --archive ../MoonSeeker/jsons/new_result.json
+
+CUDA_VISIBLE_DEVICES=0 python -m change.train sft \
+  --model models/sft-v1 --dataset data/moonseeker-structured-v1 \
+  --run runs/sft-structured-v1 --steps 90 --batch-size 2 --accumulation 2 --save-steps 45
 ```
 
-打开 `http://127.0.0.1:7860`，上传图片并点击「赋诗」。标题和正文分别展示，创作过程包含基于图和成诗生成的构思说明，以及实际选稿分数，备注包含诗句简注和韵脚。通过 `--example` 可加入本地示例图，网页打开时会为第一张示例图赋诗。若要体验 GRPO 单次生成，使用 `--candidates 1 --adapter runs/grpo-v1/checkpoint-80`。首轮结果和演示版本选择见 [评测报告](EXPERIMENT.md)。
+```bash
+CUDA_VISIBLE_DEVICES=0 python -m change.demo \
+  --model models/sft-v1 --adapter runs/sft-structured-v1/checkpoint-90 \
+  --candidates 4 --port 7860
+```
+
+打开 `http://127.0.0.1:7860`，上传图片并点击「赋诗」。通过 `--example` 可加入本地示例图。页面打开时会为第一张示例图赋诗。思维链和备注分别读取本次所选回答中 `<think>`、`<note>` 标记之间的文本。选稿分数和韵脚显示在「选稿与格律」。诗作单独输出的 SFT 与 GRPO 对照见 [评测报告](EXPERIMENT.md)。
 
 Git 跟踪代码、版本化韵表与说明。完整图片、原始诗稿、模型权重和运行结果保存在本地 `data/`、`models/`、`runs/`。

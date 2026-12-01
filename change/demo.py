@@ -1,75 +1,93 @@
-"""Launch the local CHANG-E image-to-poem Gradio demo."""
+"""Launch the local CHANG-E image-to-poem Flask demo."""
 
 import argparse
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Lock
+
+from flask import Flask, abort, jsonify, render_template, request, send_file
+from PIL import Image, UnidentifiedImageError
 
 from .inference import Generator, add_model_arguments, best
 from .rules import RHYMING
 
 
-def build_ui(generator, annotator, examples, candidates):
-    import gradio as gr
+def compose(generator, image, candidates):
+    drafts = generator.generate_structured([image] * candidates)
+    result = best([draft for draft in drafts if draft.composition.complete] or drafts)
+    composition, score = result.composition, result.score
+    poem = composition.poem
+    selected = drafts.index(result) + 1
+    draft_scores = [{"number": i, "score": round(draft.score.total, 2), "complete": draft.composition.complete}
+                    for i, draft in enumerate(drafts, 1)]
+    body = poem.render().splitlines()[1 if poem.title else 0:] if poem.complete else poem.lines
+    return {
+        "title": poem.title, "poem": "\n".join(body), "thought": composition.thought, "note": composition.note,
+        "endings": [poem.lines[i][-1] for i in RHYMING] if poem.complete else [], "rhyme": score.rhyme_group,
+        "selected": selected, "drafts": draft_scores,
+        "status": "" if composition.complete else "本次输出不完整，可以重新生成。",
+    }
 
-    def generate(image):
-        if image is None:
-            raise gr.Error("请先上传一张图片。")
-        drafts = generator.generate([image] * candidates)
-        result = best(drafts)
-        poem, score = result.poem, result.score
-        draft_scores = "、".join(f"第 {i} 首 {draft.score.total:.2f}" for i, draft in enumerate(drafts, 1))
-        trace = [f"共生成 {len(drafts)} 首，选用第 {drafts.index(result) + 1} 首。", f"格律分：{draft_scores}。"]
-        title = f"《{poem.title}》" if poem.title else ""
-        if not poem.complete:
-            return title, result.text, "\n".join(trace), "", "诗句格式未通过校验，可以重新生成。"
-        idea, note = annotator.explain(image, poem)
-        if idea:
-            trace.insert(0, f"创作构思：{idea}")
-        body = "\n".join(poem.render().splitlines()[1 if title else 0:])
-        endings = "、".join(poem.lines[i][-1] for i in RHYMING)
-        checks = [f"第 2、4、6、8 句韵脚：{endings}。"]
-        if score.rhyme_group:
-            checks.append(f"最接近的平水韵部：{score.rhyme_group}。")
-        if note:
-            checks.insert(0, note)
-        return title, body, "\n".join(trace), "\n".join(checks), ""
 
-    with gr.Blocks(title="CHANG-E · 看图赋诗") as demo:
-        gr.Markdown("# CHANG-E · 看图赋诗")
-        with gr.Row():
-            with gr.Column():
-                picture = gr.Image(value=str(examples[0].resolve()) if examples else None,
-                                   type="filepath", label="探月图像")
-                button = gr.Button("赋诗", variant="primary")
-            with gr.Column():
-                title = gr.Textbox(label="标题", interactive=False)
-                poem = gr.Textbox(label="诗作", lines=4, interactive=False)
-                status = gr.Markdown()
-        with gr.Row():
-            process = gr.Textbox(label="思维链（创作构思与选稿）", lines=4, interactive=False)
-            notes = gr.Textbox(label="备注", lines=4, interactive=False)
-        outputs = [title, poem, process, notes, status]
-        if examples:
-            gr.Examples([[str(path.resolve())] for path in examples], inputs=[picture], label="示例")
-            demo.load(generate, inputs=[picture], outputs=outputs, concurrency_id="generate", api_name=False)
-        button.click(generate, inputs=[picture], outputs=outputs, concurrency_id="generate", api_name="poem")
-    return demo
+def create_app(generator, examples, candidates):
+    app = Flask(__name__)
+    app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024
+    examples = tuple(Path(path).resolve(strict=True) for path in examples)
+    inference_lock = Lock()
+
+    @app.get("/")
+    def index():
+        return render_template("demo.html", examples=range(len(examples)))
+
+    @app.get("/examples/<int:index>")
+    def example_file(index):
+        if index >= len(examples):
+            abort(404)
+        return send_file(examples[index])
+
+    def generate(path):
+        with inference_lock:
+            return jsonify(compose(generator, path, candidates))
+
+    @app.post("/api/poem")
+    def generate_poem():
+        upload = request.files.get("image")
+        if upload and upload.filename:
+            with TemporaryDirectory(prefix="change-image-") as folder:
+                image = Path(folder) / "upload"
+                upload.save(image)
+                try:
+                    with Image.open(image) as source:
+                        if source.format not in {"JPEG", "PNG", "WEBP"}:
+                            return jsonify(error="请选择 JPG、PNG 或 WebP 图片。"), 415
+                        image_format = source.format.lower()
+                        source.verify()
+                except (UnidentifiedImageError, Image.DecompressionBombError, OSError, SyntaxError, ValueError):
+                    return jsonify(error="这张图片无法读取，请换一张再试。"), 400
+                return generate(image.rename(image.with_suffix(f".{image_format}")))
+
+        index = request.form.get("example", type=int)
+        if index is not None and 0 <= index < len(examples):
+            return generate(examples[index])
+        return jsonify(error="请先上传或选择一张图片。"), 400
+
+    @app.errorhandler(413)
+    def request_too_large(_error):
+        return jsonify(error="图片需小于 16 MB。"), 413
+
+    return app
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     add_model_arguments(parser)
-    parser.add_argument("--notes-model", help="Optional model for the prose explanations")
     parser.add_argument("--example", type=Path, action="append", default=[])
     parser.add_argument("--candidates", type=int, choices=(1, 2, 3, 4), default=1)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=7860)
     args = parser.parse_args()
     generator = Generator(args.model, args.adapter, image_tiles=args.image_tiles, attention=args.attention)
-    annotator = (Generator(args.notes_model, batch_size=1, image_tiles=args.image_tiles, attention=args.attention)
-                 if args.notes_model else generator)
-    build_ui(generator, annotator, args.example, args.candidates).queue().launch(
-        server_name=args.host, server_port=args.port,
-    )
+    create_app(generator, args.example, args.candidates).run(host=args.host, port=args.port)
 
 
 if __name__ == "__main__":

@@ -5,35 +5,22 @@ from dataclasses import asdict, dataclass
 import json
 import os
 from pathlib import Path
-import re
 
 from .data import LEXICON, messages
 from .rules import Poem, Prosody, Score, parse
-
-NOTE_HEADING = re.compile(
-    r"(?m)^[ \t]*(构思|创作构思|创作思路|主体|画面|说明|备注|词意|注释|解释|题解|释义)[：:][ \t]*"
-)
-
-
-def parse_explanation(text):
-    text = text.strip().removesuffix("<|im_end|>").removesuffix("<|endoftext|>").replace("**", "")
-    headings = list(NOTE_HEADING.finditer(text))
-    fields = {}
-    for index, heading in enumerate(headings):
-        end = headings[index + 1].start() if index + 1 < len(headings) else len(text)
-        value = text[heading.end():end].strip()
-        if value and not parse(value).complete:
-            fields[heading[1]] = value
-    idea = next((fields[name] for name in ("构思", "创作构思", "创作思路", "说明", "画面", "主体")
-                 if name in fields), "")
-    note = next((fields[name] for name in ("备注", "词意", "注释", "解释", "题解", "释义") if name in fields), "")
-    return idea, note
+from .structured import Composition, decode, messages as structured_messages
 
 
 @dataclass(frozen=True)
 class Candidate:
     text: str
     poem: Poem
+    score: Score
+
+
+@dataclass(frozen=True)
+class StructuredCandidate:
+    composition: Composition
     score: Score
 
 
@@ -52,30 +39,24 @@ class Generator:
         self.config = RequestConfig
         self.prosody = Prosody(LEXICON)
 
-    def generate(self, images, *, temperature=0.85, max_tokens=128):
-        requests = [self.request(messages=messages(), images=[str(Path(path).resolve(strict=True))]) for path in images]
+    def _generate_text(self, images, make_messages, temperature, max_tokens):
+        requests = [self.request(messages=make_messages(), images=[str(Path(path).resolve(strict=True))]) for path in images]
         responses = self.engine.infer(
             requests, self.config(temperature=temperature, top_p=0.9, max_tokens=max_tokens), use_tqdm=False,
         )
+        return [response.choices[0].message.content or "" for response in responses]
+
+    def generate(self, images, *, temperature=0.85, max_tokens=128):
         candidates = []
-        for response in responses:
-            text = response.choices[0].message.content or ""
+        for text in self._generate_text(images, messages, temperature, max_tokens):
             poem = parse(text)
             candidates.append(Candidate(text, poem, self.prosody.score(poem)))
         return candidates
 
-    def explain(self, image, poem):
-        prompt = (
-            "你是诗歌编辑。为下面这首已经写完的诗补充两段简洁的白话说明。"
-            "按这两个字段输出，每个字段不超过50字。\n"
-            "构思：指出可见的主体，说明它如何写进诗的一个意象。\n"
-            "备注：解释诗中一个较难懂的词或意象。\n"
-            "只写两个字段，勿续写诗。诗稿如下：\n" + poem.render()
-        )
-        request = self.request(messages=[{"role": "user", "content": "<image>\n" + prompt}],
-                               images=[str(Path(image).resolve(strict=True))])
-        response = self.engine.infer([request], self.config(temperature=0, max_tokens=150), use_tqdm=False)[0]
-        return parse_explanation(response.choices[0].message.content or "")
+    def generate_structured(self, images, *, temperature=0.75, max_tokens=448):
+        replies = self._generate_text(images, structured_messages, temperature, max_tokens)
+        compositions = [decode(reply) for reply in replies]
+        return [StructuredCandidate(item, self.prosody.score(item.poem)) for item in compositions]
 
 
 def best(candidates):
