@@ -13,3 +13,4 @@ timm==1.0.24
 sentencepiece==0.2.1
 pillow==11.3.0
 Flask==3.1.2
+pypinyin==0.55.0

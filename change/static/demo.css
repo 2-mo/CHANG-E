@@ -111,23 +111,25 @@ main { min-height: 0; padding-block: 4px 22px; }
 .reasoning[open] .reasoning-peek { display: none; }
 .reasoning[open] {
   container-type: size;
-  flex-basis: calc(var(--section-label-height) + min(24dvh, 12rem));
+  flex-basis: calc(var(--section-label-height) + clamp(100px, 19dvh, 145px));
   min-height: calc(var(--section-label-height) + 3rem);
 }
 .reasoning-body {
   --fade-start: 0px;
   --fade-end: 0px;
   min-height: 0;
-  max-height: calc(100cqh - var(--section-label-height));
-  padding: 4px var(--inset) 14px;
+  height: calc(100cqh - var(--section-label-height));
+  margin-inline: calc(var(--inset) - 10px);
+  padding: 8px 10px 14px;
+  border-radius: 7px;
   overflow: auto;
   overscroll-behavior: contain;
+  background: #84503b09;
   color: var(--muted);
   mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent);
 }
 .reasoning-body.more-above { --fade-start: 20px; }
 .reasoning-body.more-below { --fade-end: 20px; }
-.is-thinking .reasoning { flex: 1; }
 .poem-panel {
   --title-size: clamp(1.45rem, min(2.7vw, 4.8dvh), 2.6rem);
   --title-line: calc(var(--title-size) * 1.35);
@@ -147,6 +149,7 @@ main { min-height: 0; padding-block: 4px 22px; }
 .poem-result { width: 100%; animation: reveal 360ms cubic-bezier(.2, .65, .3, 1) both; }
 .poem-result h2 { margin-bottom: var(--title-gap); font-family: var(--serif); font-size: var(--title-size); line-height: var(--title-line); letter-spacing: .045em; }
 .verse { font-family: var(--serif); font-size: var(--verse-size); line-height: var(--verse-line); letter-spacing: .035em; white-space: pre-wrap; overflow-wrap: anywhere; }
+.poem-result rt { color: var(--accent); font-family: system-ui, sans-serif; font-size: .43em; line-height: 1; letter-spacing: 0; }
 .notes-panel { flex: 0 1 auto; min-height: 3.5rem; max-height: min(28dvh, 15rem); padding: 4px var(--inset) 8px; overflow: auto; overscroll-behavior: contain; color: var(--muted); animation: fade-in 260ms ease-out both; }
 .notes-panel h2 { margin-bottom: 3px; font-size: .76rem; font-weight: 550; letter-spacing: .09em; }
 .prose { max-width: 67ch; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; }

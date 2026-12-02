@@ -1,6 +1,7 @@
 """Launch the local CHANG-E image-to-poem Flask demo."""
 
 import argparse
+from contextlib import ExitStack
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -8,9 +9,11 @@ from threading import Lock
 
 from flask import Flask, Response, abort, jsonify, render_template, request, send_file
 from PIL import Image, UnidentifiedImageError
+from pypinyin import Style, pinyin
 from werkzeug.exceptions import BadRequest, UnsupportedMediaType
 
 from .inference import Generator, StructuredCandidate, add_model_arguments, best
+from .model import link_model_for_vllm
 from .rules import RHYMING
 from .structured import CompositionStream
 
@@ -21,15 +24,31 @@ def compose(generator, image, candidates):
     return result_payload(result, drafts)
 
 
+def pronunciations(text):
+    hints = []
+    syllables = pinyin(text, style=Style.TONE, errors=list)
+    for index, (character, readings) in enumerate(zip(text, syllables, strict=True)):
+        if readings[0] == character:
+            continue
+        # GB2312 level one is a practical common-character list for selective annotations.
+        encoded = character.encode("gb2312", errors="ignore")
+        if not encoded or encoded[0] >= 0xD8:
+            hints.append((index, readings[0]))
+    return hints
+
+
 def result_payload(result, drafts):
     composition, score = result.composition, result.score
     poem = composition.poem
     selected = drafts.index(result) + 1
     draft_scores = [{"number": i, "score": round(draft.score.total, 2), "complete": draft.composition.complete}
                     for i, draft in enumerate(drafts, 1)]
-    body = poem.render().splitlines()[1 if poem.title else 0:] if poem.complete else poem.lines
+    lines = poem.render().splitlines()[1 if poem.title else 0:] if poem.complete else poem.lines
+    body = "\n".join(lines)
     return {
-        "title": poem.title, "poem": "\n".join(body), "thought": composition.thought, "note": composition.note,
+        "title": poem.title, "poem": body, "thought": composition.thought, "note": composition.note,
+        "pronunciations": {"title": pronunciations(poem.title), "poem": pronunciations(body)},
+        "review": {"form_complete": score.complete, "tone_percent": round(score.tone * 100) if score.complete else None},
         "endings": [poem.lines[i][-1] for i in RHYMING] if poem.complete else [], "rhyme": score.rhyme_group,
         "selected": selected, "drafts": draft_scores,
         "status": "" if composition.complete else "本次输出不完整，可以重新生成。",
@@ -137,11 +156,21 @@ def main():
     add_model_arguments(parser)
     parser.add_argument("--example", type=Path, action="append", default=[])
     parser.add_argument("--candidates", type=int, choices=(1, 2, 3, 4), default=1)
+    parser.add_argument("--backend", choices=("pt", "vllm"), default="pt")
+    parser.add_argument("--gpu-memory-utilization", type=float, default=0.35, help="vLLM GPU memory fraction")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=7860)
     args = parser.parse_args()
-    generator = Generator(args.model, args.adapter, image_tiles=args.image_tiles, attention=args.attention)
-    create_app(generator, args.example, args.candidates).run(host=args.host, port=args.port)
+    if args.backend == "vllm" and args.adapter:
+        parser.error("vLLM requires merged weights from python -m change.model --merge-sft")
+    with ExitStack() as stack:
+        model = args.model
+        if args.backend == "vllm":
+            directory = stack.enter_context(TemporaryDirectory(prefix="change-vllm-"))
+            model = link_model_for_vllm(model, directory, args.image_tiles)
+        generator = Generator(model, args.adapter, image_tiles=args.image_tiles, attention=args.attention,
+                              backend=args.backend, gpu_memory_utilization=args.gpu_memory_utilization)
+        create_app(generator, args.example, args.candidates).run(host=args.host, port=args.port)
 
 
 if __name__ == "__main__":

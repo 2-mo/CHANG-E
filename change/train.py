@@ -10,6 +10,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 from .data import read_jsonl, write_json, write_jsonl
+from .model import link_model_for_vllm
 
 
 def localize_split(dataset, source, target, group_batch=1):
@@ -135,17 +136,7 @@ def main():
         model = Path(args.model)
         model_alias = None
         if args.vllm and model.is_dir():
-            # vLLM also globs for model weights. Keep its parent path free of square brackets.
-            model_alias = Path(work) / model.name
-            model_alias.mkdir()
-            for source in model.resolve().iterdir():
-                target = model_alias / source.name
-                if source.name == "config.json":
-                    config = json.loads(source.read_text(encoding="utf-8"))
-                    config["max_dynamic_patch"] = args.image_tiles
-                    write_json(target, config)
-                else:
-                    target.symlink_to(source, target_is_directory=source.is_dir())
+            model_alias = link_model_for_vllm(model, work, args.image_tiles)
         cli = command(args, run, alias / local_train.name, alias / local_val.name,
                       model=str(model_alias) if model_alias else None)
         subprocess.run(cli, env=env, check=True)

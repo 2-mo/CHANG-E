@@ -32,7 +32,6 @@ function setPreview(source, cropBottom = false) {
 function resetResult() {
   verseStarted = false;
   thoughtStartedAt = undefined;
-  byId("response").classList.remove("is-thinking");
   byId("process-panel").open = false;
   byId("process-panel").hidden = true;
   byId("poem-panel").hidden = false;
@@ -62,12 +61,28 @@ function showThought(thought) {
   updateThoughtFade();
 }
 
-function showPoem(title, poem) {
+function annotatedText(text, hints = []) {
+  if (!hints.length) return [text];
+  const readings = new Map(hints);
+  return Array.from(text, (character, index) => {
+    const syllable = readings.get(index);
+    if (!syllable) return character;
+    const ruby = document.createElement("ruby");
+    const reading = document.createElement("rt");
+    reading.lang = "zh-Latn";
+    reading.textContent = syllable;
+    ruby.append(character, reading);
+    return ruby;
+  });
+}
+
+function showPoem(title, poem, hints = {}) {
   byId("poem-result").hidden = !(title || poem);
   byId("poem-empty").hidden = Boolean(title || poem);
-  byId("poem-title").textContent = title ? `《${title}》` : "";
+  if (title) byId("poem-title").replaceChildren("《", ...annotatedText(title, hints.title), "》");
+  else byId("poem-title").replaceChildren();
   byId("poem-title").hidden = !title;
-  byId("poem-body").textContent = poem;
+  byId("poem-body").replaceChildren(...annotatedText(poem, hints.poem));
 }
 
 function showNote(note, finished = false) {
@@ -85,7 +100,6 @@ async function startPoem() {
     await thoughtViewport.animate({ opacity: [1, 0] }, { duration: 140, easing: "ease-out" }).finished;
   }
   verseStarted = true;
-  byId("response").classList.remove("is-thinking");
   thoughtViewport.scrollTop = 0;
   if (thoughtStartedAt !== undefined) {
     const seconds = (thoughtEndedAt - thoughtStartedAt) / 1000;
@@ -115,21 +129,21 @@ async function showDelta(section, content) {
   }
 }
 
-async function showResult(result) {
+async function showResult(result, elapsedSeconds) {
   await startPoem();
   showThought(result.thought);
   byId("process-empty").textContent = "本次没有返回构思";
-  showPoem(result.title, result.poem);
+  showPoem(result.title, result.poem, result.pronunciations);
   showNote(result.note, true);
-  byId("review").hidden = !result.endings.length;
+  byId("review").hidden = !result.poem;
   byId("score").textContent = result.drafts[0].score.toFixed(2);
-  byId("endings").textContent = result.endings.join("、");
-  byId("rhyme").textContent = result.rhyme ?? "";
-  byId("rhyme-group").hidden = !result.rhyme;
+  const tone = result.review.tone_percent;
+  byId("tone-match").textContent = tone === null ? "—" : `${tone}%`;
+  byId("generation-time").textContent = `${elapsedSeconds.toFixed(2)} 秒`;
   showStatus(result.status, Boolean(result.status));
 }
 
-async function readReply(response) {
+async function readReply(response, startedAt) {
   if (!response.ok) {
     const result = await response.json().catch(() => ({}));
     throw new Error(result.error ?? "赋诗失败，请重试。");
@@ -155,7 +169,7 @@ async function readReply(response) {
           parts[event.section] += event.text;
           await showDelta(event.section, parts[event.section].trimStart());
         } else if (event.type === "result") {
-          await showResult(event.result);
+          await showResult(event.result, (performance.now() - startedAt) / 1000);
           finished = true;
         } else if (event.type === "error") {
           throw new Error(event.error);
@@ -207,15 +221,15 @@ form.addEventListener("submit", async (event) => {
   if (generateButton.disabled) return;
   const data = new FormData(form);
   resetResult();
-  byId("response").classList.add("is-thinking");
   byId("process-panel").hidden = false;
   byId("process-panel").open = true;
   byId("poem-panel").hidden = true;
   showStatus("等待模型开始构思…");
   setBusy(true);
   try {
+    const startedAt = performance.now();
     const response = await fetch(form.action, { method: "POST", body: data });
-    await readReply(response);
+    await readReply(response, startedAt);
   } catch (error) {
     showStatus(error.message, true);
   } finally {

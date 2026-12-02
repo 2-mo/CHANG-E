@@ -72,7 +72,16 @@ CUDA_VISIBLE_DEVICES=0 python -m change.demo \
   --image-tiles 2 --port 7860
 ```
 
-打开 `http://127.0.0.1:7860`，上传图片并点击「赋诗」。通过 `--example` 可加入本地示例图。页面打开时会为第一张示例图赋诗。`POST /api/poem/stream` 用 NDJSON 传输同一次生成。思维链先展开并随输出滚动，开始出诗后折叠为一行预览，点击可重新展开。诗题以书名号显示，备注和格律检查排列在诗作下方。`POST /api/poem` 可通过 `--candidates 4` 配置批量择优。
+打开 `http://127.0.0.1:7860`，上传图片并点击「赋诗」。通过 `--example` 可加入本地示例图。页面打开时会为第一张示例图赋诗。`POST /api/poem/stream` 用 NDJSON 传输同一次生成。思维链在限高区域内随输出滚动，出诗后折叠为一行预览。诗题和正文中的生僻字在生成结束后加注现代普通话拼音。诗下方显示备注、格律分、平仄匹配和本次生成用时。`POST /api/poem` 可通过 `--candidates 4` 配置批量择优。
+
+安装 `vllm==0.11.0` 并合并完整构思 SFT 权重后，可在同一 Flask 页面使用 vLLM 流式推理。
+
+```bash
+CUDA_VISIBLE_DEVICES=0 python -m change.demo \
+  --backend vllm --model models/sft-reasoning-full --image-tiles 2 --port 7860
+```
+
+`--gpu-memory-utilization` 默认使用单张 GPU 显存的 35%。
 
 ### 完整 GRPO 与单次出诗对照
 
@@ -93,5 +102,7 @@ CUDA_VISIBLE_DEVICES=0 python -m change.evaluate \
 ```
 
 直接出诗使用同样的提示和解码设置，在同一批留出图上各生成一次。指标和样例见 [评测报告](EXPERIMENT.md)。
+
+演示使用 GRPO 时，先合并 `runs/grpo-direct-full/checkpoint-104`，再将合并目录传给 `change.demo --backend vllm --model`。Flask 仍使用同一个结构化流式接口。
 
 Git 跟踪代码、版本化韵表与说明。完整图片、原始诗稿、模型权重和运行结果保存在本地 `data/`、`models/`、`runs/`。

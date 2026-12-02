@@ -3,6 +3,7 @@
 import argparse
 import json
 from hashlib import file_digest
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -67,6 +68,22 @@ def stage_base(output, source):
         staging.rename(output)
 
 
+def link_model_for_vllm(model, directory, image_tiles):
+    """Give vLLM a glob-safe local path and the same image tile limit as Swift."""
+    model = Path(model).resolve(strict=True)
+    alias = Path(directory) / "model"
+    alias.mkdir()
+    for source in model.iterdir():
+        target = alias / source.name
+        if source.name == "config.json":
+            config = json.loads(source.read_text(encoding="utf-8"))
+            config["max_dynamic_patch"] = image_tiles
+            target.write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        else:
+            target.symlink_to(source, target_is_directory=source.is_dir())
+    return alias
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, help="Local base model directory")
@@ -80,12 +97,14 @@ def main():
         adapter = args.merge_sft.resolve(strict=True)
         config = json.loads((adapter / "adapter_config.json").read_text(encoding="utf-8"))
         source = (args.source or Path(config["base_model_name_or_path"])).resolve(strict=True)
+        project = str(Path(__file__).resolve().parent.parent)
+        env = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, (project, os.getenv("PYTHONPATH"))))}
         subprocess.run([
             sys.executable, "-m", "swift.cli.main", "export", "--model", str(source), "--model_type", "internvl2",
             "--adapters", str(adapter), "--merge_lora", "true",
             "--output_dir", str(output.resolve()), "--torch_dtype", "bfloat16", "--attn_impl", "eager",
             "--use_hf", "true",
-        ], check=True)
+        ], env=env, check=True)
     else:
         stage_base(output, args.source)
 

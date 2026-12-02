@@ -25,16 +25,27 @@ class StructuredCandidate:
 
 
 class Generator:
-    def __init__(self, model, adapter=None, *, batch_size=4, image_tiles=4, attention="eager"):
+    def __init__(self, model, adapter=None, *, batch_size=4, image_tiles=4, attention="eager", backend="pt",
+                 gpu_memory_utilization=0.35):
         import torch
         from swift.llm import InferRequest, PtEngine, RequestConfig
 
         if not torch.cuda.is_available():
             raise RuntimeError("CHANG-E inference requires a CUDA GPU")
         os.environ["MAX_NUM"] = str(image_tiles)
-        adapters = [str(Path(adapter).resolve(strict=True))] if adapter else []
-        self.engine = PtEngine(str(model), adapters=adapters, model_type="internvl2",
-                               torch_dtype=torch.bfloat16, attn_impl=attention, max_batch_size=batch_size)
+        if backend == "vllm":
+            from swift.llm import VllmEngine
+
+            if adapter:
+                raise ValueError("Merge the adapter before serving with vLLM")
+            self.engine = VllmEngine(str(model), model_type="internvl2", torch_dtype=torch.bfloat16,
+                                     gpu_memory_utilization=gpu_memory_utilization, max_model_len=4096,
+                                     max_num_seqs=batch_size, limit_mm_per_prompt={"image": 1},
+                                     enable_prefix_caching=False)
+        else:
+            adapters = [str(Path(adapter).resolve(strict=True))] if adapter else []
+            self.engine = PtEngine(str(model), adapters=adapters, model_type="internvl2",
+                                   torch_dtype=torch.bfloat16, attn_impl=attention, max_batch_size=batch_size)
         self.request = InferRequest
         self.config = RequestConfig
         self.prosody = Prosody(LEXICON)

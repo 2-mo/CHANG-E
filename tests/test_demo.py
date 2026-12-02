@@ -55,7 +55,18 @@ class DemoTest(unittest.TestCase):
         self.assertEqual(result["thought"], "从江面写起。")
         self.assertEqual(result["note"], "飞天镜指水中月影。")
         self.assertEqual(result["endings"], list("游流楼舟"))
+        self.assertTrue(result["review"]["form_complete"])
+        self.assertEqual(result["review"]["tone_percent"], round(self.candidate.score.tone * 100))
         self.assertEqual(len(result["drafts"]), 4)
+
+    def test_rare_character_hints_and_incomplete_prosody(self):
+        poem = parse("《星躔》\n银汉望星躔，长风过月宫。")
+        composition = Composition("从星空写起。", poem, "躔指星辰运行的轨迹。")
+        self.candidate = StructuredCandidate(composition, self.prosody.score(poem))
+        result = self.client.post("/api/poem", data={"example": "0"}).get_json()
+        self.assertEqual(result["pronunciations"]["title"], [[1, "chán"]])
+        self.assertEqual(result["pronunciations"]["poem"], [[4, "chán"]])
+        self.assertEqual(result["review"], {"form_complete": False, "tone_percent": None})
 
     def test_upload_is_verified_and_cleaned_up(self):
         image_data = BytesIO(self.example.read_bytes())
