@@ -10,6 +10,7 @@ const thoughtViewport = document.querySelector(".reasoning-body");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 let objectURL;
 let verseStarted = false;
+let thoughtStartedAt;
 
 const byId = (id) => document.getElementById(id);
 
@@ -30,11 +31,13 @@ function setPreview(source, cropBottom = false) {
 
 function resetResult() {
   verseStarted = false;
+  thoughtStartedAt = undefined;
   byId("response").classList.remove("is-thinking");
   byId("process-panel").open = false;
   byId("process-panel").hidden = true;
   byId("poem-panel").hidden = false;
   byId("process-empty").textContent = "等待模型开始构思";
+  byId("process-duration").hidden = true;
   byId("poem-empty").textContent = "选择一张图片来赋诗";
   showThought("");
   showPoem("", "");
@@ -76,6 +79,7 @@ function showNote(note, finished = false) {
 
 async function startPoem() {
   if (verseStarted) return;
+  const thoughtEndedAt = performance.now();
   const panel = byId("process-panel");
   if (panel.open && !byId("process-result").hidden && !reducedMotion.matches) {
     await thoughtViewport.animate({ opacity: [1, 0] }, { duration: 140, easing: "ease-out" }).finished;
@@ -83,6 +87,11 @@ async function startPoem() {
   verseStarted = true;
   byId("response").classList.remove("is-thinking");
   thoughtViewport.scrollTop = 0;
+  if (thoughtStartedAt !== undefined) {
+    const seconds = (thoughtEndedAt - thoughtStartedAt) / 1000;
+    byId("process-duration").textContent = seconds < 1 ? "< 1 秒" : `${Math.round(seconds)} 秒`;
+    byId("process-duration").hidden = false;
+  }
   panel.open = false;
   byId("poem-panel").hidden = false;
 }
@@ -90,6 +99,7 @@ async function startPoem() {
 async function showDelta(section, content) {
   if (!content) return;
   if (section === "thought") {
+    thoughtStartedAt ??= performance.now();
     showThought(content);
     showStatus("正在构思…");
   } else if (section === "verse") {
