@@ -44,6 +44,14 @@ function resetResult() {
   byId("review").hidden = true;
 }
 
+function beginAttempt(message) {
+  resetResult();
+  byId("process-panel").hidden = false;
+  byId("process-panel").open = true;
+  byId("poem-panel").hidden = true;
+  showStatus(message);
+}
+
 function updateThoughtFade() {
   const { scrollTop, scrollHeight, clientHeight } = thoughtViewport;
   thoughtViewport.classList.toggle("more-above", scrollTop > 2);
@@ -171,6 +179,9 @@ async function readReply(response, startedAt) {
         } else if (event.type === "result") {
           await showResult(event.result, (performance.now() - startedAt) / 1000);
           finished = true;
+        } else if (event.type === "retry") {
+          for (const section of Object.keys(parts)) parts[section] = "";
+          beginAttempt("正在重新生成五律…");
         } else if (event.type === "error") {
           throw new Error(event.error);
         }
@@ -220,17 +231,15 @@ form.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (generateButton.disabled) return;
   const data = new FormData(form);
-  resetResult();
-  byId("process-panel").hidden = false;
-  byId("process-panel").open = true;
-  byId("poem-panel").hidden = true;
-  showStatus("等待模型开始构思…");
+  beginAttempt("等待模型开始构思…");
   setBusy(true);
   try {
     const startedAt = performance.now();
     const response = await fetch(form.action, { method: "POST", body: data });
     await readReply(response, startedAt);
   } catch (error) {
+    resetResult();
+    byId("poem-empty").textContent = "点击「赋诗」重新生成";
     showStatus(error.message, true);
   } finally {
     setBusy(false);

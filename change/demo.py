@@ -14,8 +14,10 @@ from werkzeug.exceptions import BadRequest, UnsupportedMediaType
 
 from .inference import Generator, StructuredCandidate, add_model_arguments, best
 from .model import link_model_for_vllm
-from .rules import RHYMING
+from .rules import RHYMING, parse
 from .structured import CompositionStream
+
+STREAM_ATTEMPTS = 3
 
 
 def compose(generator, image, candidates):
@@ -53,6 +55,37 @@ def result_payload(result, drafts):
         "selected": selected, "drafts": draft_scores,
         "status": "" if composition.complete else "本次输出不完整，可以重新生成。",
     }
+
+
+def stream_line(event):
+    return json.dumps(event, ensure_ascii=False) + "\n"
+
+
+def stream_composition(generator, image):
+    parser = CompositionStream()
+    verse = []
+    poem = None
+    chunks = generator.stream_structured(image)
+    try:
+        for chunk in chunks:
+            for event in parser.feed(chunk):
+                section = event["section"]
+                if section == "thought":
+                    yield stream_line(event)
+                elif section == "verse":
+                    verse.append(event["text"])
+                else:
+                    if poem is None:
+                        poem = parse("".join(verse))
+                        if poem.complete and poem.title:
+                            yield stream_line({"type": "delta", "section": "verse", "text": poem.render()})
+                    if poem.complete and poem.title:
+                        yield stream_line(event)
+    finally:
+        # Finish the backend iterator before releasing its inference lock on disconnect.
+        for _ in chunks:
+            pass
+    return parser.finish()
 
 
 def request_image(examples):
@@ -113,22 +146,18 @@ def create_app(generator, examples, candidates):
         image, temporary = request_image(examples)
 
         def reply():
-            parser = CompositionStream()
             try:
-                with inference_lock:
-                    chunks = generator.stream_structured(image)
-                    try:
-                        for chunk in chunks:
-                            for event in parser.feed(chunk):
-                                yield json.dumps(event, ensure_ascii=False) + "\n"
-                    finally:
-                        # ms-swift runs generation on a background thread. Drain it before releasing the GPU lock.
-                        for _ in chunks:
-                            pass
-                    composition = parser.finish()
-                    draft = StructuredCandidate(composition, generator.prosody.score(composition.poem))
-                    result = result_payload(draft, [draft])
-                yield json.dumps({"type": "result", "result": result}, ensure_ascii=False) + "\n"
+                for attempt in range(STREAM_ATTEMPTS):
+                    if attempt:
+                        yield '{"type":"retry"}\n'
+                    with inference_lock:
+                        composition = yield from stream_composition(generator, image)
+                    if composition.complete:
+                        draft = StructuredCandidate(composition, generator.prosody.score(composition.poem))
+                        result = result_payload(draft, [draft])
+                        yield stream_line({"type": "result", "result": result})
+                        return
+                yield '{"type":"error","error":"这次未生成完整的五言律诗，可以再试一次。"}\n'
             except Exception:
                 app.logger.exception("Poem stream failed")
                 yield '{"type":"error","error":"赋诗中断，可以重新生成。"}\n'

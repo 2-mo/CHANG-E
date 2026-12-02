@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from PIL import Image
 
@@ -90,3 +91,28 @@ class DemoTest(unittest.TestCase):
             self.assertEqual(remaining[-1]["result"]["note"], "飞天镜指水中月影。")
             self.assertTrue(self.stream_finished)
         self.assertFalse(self.images[0].exists())
+
+    def test_stream_retries_overlong_verse_and_publishes_four_couplets(self):
+        overlong = f"<think>第一次构思。</think>\n{self.poem.render()}\n山风吹古渡，海月上高楼。\n"
+        overlong += "天阔星河转，江清夜色浮。\n<note>第一次备注。</note>"
+        valid = f"<think>第二次构思。</think>\n{self.poem.render()}\n<note>第二次备注。</note>"
+        with patch.object(self, "stream_structured", side_effect=[iter([overlong]), iter([valid])]):
+            response = self.client.post("/api/poem/stream", data={"example": "0"})
+            events = list(map(json.loads, response.get_data(as_text=True).splitlines()))
+        self.assertEqual(events[:2], [{"type": "delta", "section": "thought", "text": "第一次构思。"},
+                                      {"type": "retry"}])
+        verses = [event["text"] for event in events if event.get("section") == "verse"]
+        self.assertEqual(verses, [self.poem.render()])
+        self.assertEqual(events[-1]["result"]["thought"], "第二次构思。")
+        self.assertEqual(events[-1]["result"]["note"], "第二次备注。")
+        self.assertEqual(len(events[-1]["result"]["poem"].splitlines()), 4)
+
+    def test_stream_stops_retries_without_publishing_invalid_verse(self):
+        incomplete = "<think>从月面写起。</think>《月夜》\n星光照月明。<note>月色很美。</note>"
+        with patch.object(self, "stream_structured", side_effect=lambda _: iter([incomplete])) as generate:
+            response = self.client.post("/api/poem/stream", data={"example": "0"})
+            events = list(map(json.loads, response.get_data(as_text=True).splitlines()))
+        self.assertEqual(generate.call_count, 3)
+        self.assertEqual([event["type"] for event in events].count("retry"), 2)
+        self.assertEqual(events[-1]["type"], "error")
+        self.assertTrue(all(event.get("section") == "thought" for event in events if event["type"] == "delta"))
