@@ -15,6 +15,15 @@ python -m unittest discover -s tests
 
 ## 数据与模型
 
+复现训练时，从 [数据 Release](https://github.com/2-mo/CHANG-E/releases/tag/data-v1) 下载 `chang-e-data-v1.tar.gz`，在仓库根目录解压。数据包包含图片、数据清单和已经划分的 SFT、GRPO 数据，可直接使用下文的训练命令。
+
+```bash
+tar -xzf chang-e-data-v1.tar.gz
+python -m change.model
+```
+
+从 MoonSeeker 原始数据重新构建时，使用以下命令。
+
 ```bash
 python -m change.data \
   --images ../MoonSeeker/images \
@@ -107,4 +116,4 @@ CUDA_VISIBLE_DEVICES=0 python -m change.evaluate \
 
 演示使用 GRPO 时，先合并 `runs/grpo-direct-full/checkpoint-104`，再将合并目录传给 `change.demo --backend vllm --model`。Flask 仍使用同一个结构化流式接口。
 
-Git 跟踪代码、版本化韵表与说明。完整图片、原始诗稿、模型权重和运行结果保存在本地 `data/`、`models/`、`runs/`。
+Git 跟踪代码、版本化韵表与说明。复现数据通过 GitHub Release 分发。原始诗稿、模型权重和运行结果保存在本地。
