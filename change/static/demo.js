@@ -7,6 +7,7 @@ const generateButton = document.querySelector("#generate-button");
 const examples = [...document.querySelectorAll(".example")];
 const statusMessage = document.querySelector("#status");
 const thoughtViewport = document.querySelector(".reasoning-body");
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 let objectURL;
 let verseStarted = false;
 
@@ -73,34 +74,39 @@ function showNote(note, finished = false) {
   byId("notes-result").textContent = missing ? "本次未生成备注" : note;
 }
 
-function startPoem() {
+async function startPoem() {
   if (verseStarted) return;
+  const panel = byId("process-panel");
+  if (panel.open && !byId("process-result").hidden && !reducedMotion.matches) {
+    await thoughtViewport.animate({ opacity: [1, 0] }, { duration: 140, easing: "ease-out" }).finished;
+  }
   verseStarted = true;
   byId("response").classList.remove("is-thinking");
   thoughtViewport.scrollTop = 0;
-  byId("process-panel").open = false;
+  panel.open = false;
   byId("poem-panel").hidden = false;
 }
 
-function showDelta(section, content) {
+async function showDelta(section, content) {
   if (!content) return;
   if (section === "thought") {
     showThought(content);
     showStatus("正在构思…");
   } else if (section === "verse") {
-    startPoem();
     const title = content.match(/^《([^》\n]+)》/);
-    if (title) showPoem(title[1], content.slice(title[0].length).trimStart());
-    else if (!content.startsWith("《")) showPoem("", content);
     showStatus("正在写诗…");
+    if (!title && content.startsWith("《") && !content.includes("\n")) return;
+    await startPoem();
+    if (title) showPoem(title[1], content.slice(title[0].length).trimStart());
+    else showPoem("", content);
   } else if (section === "note") {
     showNote(content);
     showStatus("正在写备注…");
   }
 }
 
-function showResult(result) {
-  startPoem();
+async function showResult(result) {
+  await startPoem();
   showThought(result.thought);
   byId("process-empty").textContent = "本次没有返回构思";
   showPoem(result.title, result.poem);
@@ -137,9 +143,9 @@ async function readReply(response) {
         const event = JSON.parse(line);
         if (event.type === "delta") {
           parts[event.section] += event.text;
-          showDelta(event.section, parts[event.section].trimStart());
+          await showDelta(event.section, parts[event.section].trimStart());
         } else if (event.type === "result") {
-          showResult(event.result);
+          await showResult(event.result);
           finished = true;
         } else if (event.type === "error") {
           throw new Error(event.error);
